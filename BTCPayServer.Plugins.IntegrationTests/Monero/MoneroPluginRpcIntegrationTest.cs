@@ -329,10 +329,10 @@ public class MoneroPluginRpcIntegrationTest(ITestOutputHelper helper) : MoneroRp
         await AssertWalletPersisted(s, primaryAddress, privateViewKey);
 
         var walletRpcIsAvailable = await s.Page
-            .Locator("li.list-group-item:text('Wallet RPC available: True')")
+            .Locator("li.list-group-item:text('Wallet available: True')")
             .InnerTextAsync();
 
-        Assert.Contains("Wallet RPC available: True", walletRpcIsAvailable);
+        Assert.Contains("Wallet available: True", walletRpcIsAvailable);
     }
 
     [Fact(
@@ -356,9 +356,9 @@ public class MoneroPluginRpcIntegrationTest(ITestOutputHelper helper) : MoneroRp
         await AssertWalletPersisted(s, primaryAddress, privateViewKey);
 
         var walletRpcIsAvailable = await s.Page
-            .Locator("li.list-group-item:text('Wallet RPC available: True')")
+            .Locator("li.list-group-item:text('Wallet available: True')")
             .InnerTextAsync();
 
-        Assert.Contains("Wallet RPC available: True", walletRpcIsAvailable);
+        Assert.Contains("Wallet available: True", walletRpcIsAvailable);
     }
 }

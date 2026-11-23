@@ -14,12 +14,11 @@ using Monero.Lws;
 
 namespace BTCPayServer.Plugins.Monero.Services;
 
-public interface IMoneroLwsProvider
+public interface IMoneroLwsProvider : IMoneroSummaryProvider
 {
     Task Login(string address, string viewKey);
     Task<MoneroSummary> UpdateSummary(string cryptoCode, string address = null, string viewKey = null);
-    public bool IsAvailable(string cryptoCode);
-    ConcurrentDictionary<string, MoneroSummary> Summaries { get; }
+    ImmutableDictionary<string, MoneroRpcConnection> DaemonRpcClients { get; }
 }
 
 public class MoneroLwsProvider : IMoneroLwsProvider
@@ -28,7 +27,7 @@ public class MoneroLwsProvider : IMoneroLwsProvider
     private readonly ILogger<MoneroLwsProvider> _logger;
     private readonly MoneroLikeConfiguration _moneroLikeConfiguration;
     private readonly EventAggregator _eventAggregator;
-    private ImmutableDictionary<string, MoneroRpcConnection> DaemonRpcClients { get; }
+    public ImmutableDictionary<string, MoneroRpcConnection> DaemonRpcClients { get; }
     public ConcurrentDictionary<string, MoneroSummary> Summaries { get; } = new();
 
     public MoneroLwsProvider(MoneroLikeConfiguration moneroLikeConfiguration, ILogger<MoneroLwsProvider> logger,

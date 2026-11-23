@@ -3,12 +3,11 @@ using System.Threading.Tasks;
 
 using BTCPayServer.Data;
 using BTCPayServer.Payments;
+using BTCPayServer.Plugins.Monero.Configuration;
 using BTCPayServer.Plugins.Monero.Services;
 using BTCPayServer.Plugins.Monero.Utils;
 
 using Monero.Daemon.Common;
-using Monero.Daemon.Rpc;
-using Monero.Wallet.Rpc;
 
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -17,14 +16,17 @@ namespace BTCPayServer.Plugins.Monero.Payments;
 
 public class MoneroLikePaymentMethodHandler(
     MoneroLikeSpecificBtcPayNetwork network,
-    IMoneroRpcProvider moneroRpcProvider)
+    IMoneroInvoiceBackend invoiceBackend,
+    IMoneroSummaryProvider summaries,
+    MoneroLikeConfiguration configuration)
     : IPaymentMethodHandler
 {
     public JsonSerializer Serializer { get; } = BlobSerializer.CreateSerializer().Serializer;
     public PaymentMethodId PaymentMethodId { get; } = PaymentTypes.CHAIN.GetPaymentMethodId(network.CryptoCode);
 
-    bool IsReady() => moneroRpcProvider.IsConfigured(network.CryptoCode) &&
-                      moneroRpcProvider.IsAvailable(network.CryptoCode);
+    bool IsConfigured() => configuration.MoneroLikeConfigurationItems.ContainsKey(network.CryptoCode);
+
+    bool IsReady() => IsConfigured() && summaries.IsAvailable(network.CryptoCode);
 
     public Task BeforeFetchingRates(PaymentMethodContext context)
     {
@@ -33,23 +35,14 @@ public class MoneroLikePaymentMethodHandler(
         if (context.Prompt.Activated && IsReady())
         {
             var supportedPaymentMethod = ParsePaymentMethodConfig(context.PaymentMethodConfig);
-            var walletClient = moneroRpcProvider.WalletRpcClients[network.CryptoCode];
-            var daemonClient = moneroRpcProvider.DaemonRpcClients[network.CryptoCode];
+            var cryptoCode = network.CryptoCode;
             try
             {
                 context.State = new Prepare
                 {
-                    GetFeeRate =
-                        daemonClient.SendCommandAsync<GetFeeEstimateRequest, GetFeeEstimateResponse>(
-                            "get_fee_estimate", new GetFeeEstimateRequest()),
-                    ReserveAddress = s =>
-                        walletClient.SendCommandAsync<CreateAddressRequest, CreateAddressResponse>(
-                            "create_address",
-                            new CreateAddressRequest
-                            {
-                                Label = $"btcpay invoice #{s}",
-                                AccountIndex = supportedPaymentMethod.AccountIndex
-                            }),
+                    GetFeeRate = invoiceBackend.GetFeeEstimate(cryptoCode),
+                    ReserveAddress = invoiceId =>
+                        invoiceBackend.ReserveAddress(cryptoCode, supportedPaymentMethod.AccountIndex, invoiceId),
                     AccountIndex = supportedPaymentMethod.AccountIndex
                 };
             }
@@ -65,13 +58,13 @@ public class MoneroLikePaymentMethodHandler(
 
     public async Task ConfigurePrompt(PaymentMethodContext context)
     {
-        if (!moneroRpcProvider.IsConfigured(network.CryptoCode))
+        if (!IsConfigured())
         {
             throw new PaymentMethodUnavailableException(
-                "BTCPAY_XMR_WALLET_DAEMON_URI or BTCPAY_XMR_DAEMON_URI isn't configured");
+                "The Monero backend isn't configured (check BTCPAY_XMR_* settings)");
         }
 
-        if (!moneroRpcProvider.IsAvailable(network.CryptoCode) || context.State is not Prepare moneroPrepare)
+        if (!summaries.IsAvailable(network.CryptoCode) || context.State is not Prepare moneroPrepare)
         {
             throw new PaymentMethodUnavailableException("Node or wallet not available");
         }
@@ -122,7 +115,7 @@ public class MoneroLikePaymentMethodHandler(
     public class Prepare
     {
         public Task<GetFeeEstimateResponse> GetFeeRate;
-        public Func<string, Task<CreateAddressResponse>> ReserveAddress;
+        public Func<string, Task<MoneroReservedAddress>> ReserveAddress;
 
         public long AccountIndex { get; init; }
     }
