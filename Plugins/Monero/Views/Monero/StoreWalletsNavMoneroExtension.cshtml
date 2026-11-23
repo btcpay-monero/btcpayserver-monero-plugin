@@ -11,7 +11,7 @@
 @if (SignInManager.IsSignedIn(User) && User.IsInRole(Roles.ServerAdmin) && MoneroLikeConfiguration.MoneroLikeConfigurationItems.Any())
 {
     var store = Context.GetStoreData();
-    var result = await MoneroLikeStore.GetVM(store);
+    var result = await MoneroLikeStore.GetPaymentMethodsAsync(store);
 
     foreach (var item in result.Items)
     {

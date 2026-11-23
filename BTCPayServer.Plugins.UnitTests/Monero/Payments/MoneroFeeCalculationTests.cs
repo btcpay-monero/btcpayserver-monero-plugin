@@ -2,12 +2,12 @@ using BTCPayServer.Data;
 using BTCPayServer.Logging;
 using BTCPayServer.Payments;
 using BTCPayServer.Plugins.Monero;
+using BTCPayServer.Plugins.Monero.Configuration;
 using BTCPayServer.Plugins.Monero.Payments;
 using BTCPayServer.Plugins.Monero.Services;
 using BTCPayServer.Services.Invoices;
 
 using Monero.Daemon.Common;
-using Monero.Wallet.Rpc;
 
 using Moq;
 
@@ -78,7 +78,7 @@ public class MoneroFeeCalculationTests
             {
                 GetFeeRate = Task.FromResult(feeEstimate),
                 ReserveAddress =
-                    _ => Task.FromResult(new CreateAddressResponse { Address = "fake-xmr-address", Index = 0 }),
+                    _ => Task.FromResult(new MoneroReservedAddress("fake-xmr-address", 0)),
                 AccountIndex = 0
             }
         };
@@ -88,10 +88,16 @@ public class MoneroFeeCalculationTests
     {
         var network = new MoneroLikeSpecificBtcPayNetwork { CryptoCode = "XMR", Divisibility = 12 };
 
-        Mock<IMoneroRpcProvider> rpcProvider = new();
-        rpcProvider.Setup(x => x.IsConfigured("XMR")).Returns(true);
-        rpcProvider.Setup(x => x.IsAvailable("XMR")).Returns(true);
+        var configuration = new MoneroLikeConfiguration();
+        configuration.MoneroLikeConfigurationItems.Add("XMR", new MoneroLikeConfigurationItem());
 
-        return new MoneroLikePaymentMethodHandler(network, rpcProvider.Object);
+        Mock<IMoneroSummaryProvider> summaries = new();
+        summaries.Setup(x => x.IsAvailable("XMR")).Returns(true);
+
+        return new MoneroLikePaymentMethodHandler(
+            network,
+            Mock.Of<IMoneroInvoiceBackend>(),
+            summaries.Object,
+            configuration);
     }
 }

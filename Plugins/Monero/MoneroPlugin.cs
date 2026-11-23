@@ -77,19 +77,25 @@ public class MoneroPlugin : BaseBTCPayServerPlugin
                         PreAuthenticate = true
                     };
             });
-        services.AddHostedService<MoneroListener>();
-        services.AddSingleton<IMoneroRpcProvider, MoneroRpcProvider>();
+
         switch (backend)
         {
             case MoneroBackend.LwsServer:
-                services.AddHostedService<MoneroSummaryLwsUpdater>();
                 services.AddSingleton<IMoneroLwsProvider, MoneroLwsProvider>();
+                services.AddSingleton<IMoneroStoreBackend, LwsStoreBackend>();
+                services.AddSingleton<IMoneroSummaryProvider>(p => p.GetRequiredService<IMoneroLwsProvider>());
+                services.AddSingleton<IMoneroInvoiceBackend, LwsInvoiceBackend>();
+                services.AddHostedService<MoneroSummaryLwsUpdater>();
                 services.AddHostedService<MoneroLwsLoadUpService>();
                 break;
             case MoneroBackend.WalletRpc:
+                services.AddSingleton<IMoneroRpcProvider, MoneroRpcProvider>();
+                services.AddSingleton<IMoneroStoreBackend, WalletRpcStoreBackend>();
+                services.AddSingleton<IMoneroInvoiceBackend, WalletRpcInvoiceBackend>();
+                services.AddSingleton<IMoneroSummaryProvider>(p => p.GetRequiredService<IMoneroRpcProvider>());
                 services.AddHostedService<MoneroSummaryRpcUpdater>();
-                // services.AddSingleton<IMoneroRpcProvider, MoneroRpcProvider>();
                 services.AddHostedService<MoneroRpcLoadUpService>();
+                services.AddHostedService<MoneroListener>();
                 break;
             default:
                 throw new InvalidOperationException($"Unsupported Monero backend: {MoneroBackendResolver.Resolve()}");

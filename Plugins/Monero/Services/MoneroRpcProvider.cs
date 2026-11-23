@@ -12,10 +12,9 @@ using Monero.Wallet.Rpc;
 
 namespace BTCPayServer.Plugins.Monero.Services;
 
-public interface IMoneroRpcProvider
+public interface IMoneroRpcProvider : IMoneroSummaryProvider
 {
     bool IsConfigured(string cryptoCode);
-    bool IsAvailable(string cryptoCode);
     string GetWalletDirectory(string cryptoCode);
     Task ChangeWalletPassword(string cryptoCode, string oldPassword, string newPassword);
     Task OpenWallet(string cryptoCode, string filename, string password);
@@ -23,12 +22,11 @@ public interface IMoneroRpcProvider
     Task<string> GetPrimaryAddress(string cryptoCode);
     Task<string> GetPrivateViewKey(string cryptoCode);
     Task<MoneroSummary> UpdateSummary(string cryptoCode);
-    ConcurrentDictionary<string, MoneroSummary> Summaries { get; }
     ImmutableDictionary<string, MoneroRpcConnection> DaemonRpcClients { get; }
     ImmutableDictionary<string, MoneroRpcConnection> WalletRpcClients { get; }
 }
 
-public partial class MoneroRpcProvider : IMoneroRpcProvider
+public class MoneroRpcProvider : IMoneroRpcProvider
 {
     private readonly MoneroLikeConfiguration _moneroLikeConfiguration;
     private readonly EventAggregator _eventAggregator;
