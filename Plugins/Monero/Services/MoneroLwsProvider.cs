@@ -11,12 +11,14 @@ using Microsoft.Extensions.Logging;
 using Monero.Common;
 using Monero.Daemon.Common;
 using Monero.Lws;
+using Monero.Lws.Response;
 
 namespace BTCPayServer.Plugins.Monero.Services;
 
 public interface IMoneroLwsProvider : IMoneroSummaryProvider
 {
-    Task Login(string address, string viewKey);
+    Task<MoneroLwsLoginResponse> Login(string address, string viewKey);
+    Task<MoneroLwsImportWalletResponse> ImportWalletRequest(string address, string viewKey, long fromHeight);
     Task<MoneroSummary> UpdateSummary(string cryptoCode, string address = null, string viewKey = null);
     ImmutableDictionary<string, MoneroRpcConnection> DaemonRpcClients { get; }
 }
@@ -128,10 +130,20 @@ public class MoneroLwsProvider : IMoneroLwsProvider
         return summary;
     }
 
-    public async Task Login(string address, string viewKey)
+    public async Task<MoneroLwsLoginResponse> Login(string address, string viewKey)
     {
         var response = await _lws.Login(address, viewKey, createAccount: true, generatedLocally: false);
-        _logger.LogInformation("LWS login for {Address}: newAccount={New}, startHeight={Height}",
+        _logger.LogInformation("Successful LWS login for {Address}: newAccount={New}, startHeight={Height}",
             address, response.NewAddress, response.StartHeight);
+        return response;
+    }
+
+    public async Task<MoneroLwsImportWalletResponse> ImportWalletRequest(string address, string viewKey,
+        long fromHeight)
+    {
+        var response = await _lws.ImportWallet(address, viewKey, fromHeight);
+        _logger.LogInformation("Successful LWS import for {Address} from height {Height}: newRequest={New}",
+            address, fromHeight, response.NewRequest);
+        return response;
     }
 }
