@@ -40,7 +40,7 @@ services:
     container_name: node_1
     command: [
       "monerod",
-      "--fixed-difficulty=150",
+      "--fixed-difficulty=200",
       "--p2p-bind-ip=0.0.0.0",
       "--p2p-bind-port=18080",
       "--rpc-bind-port=18081",
@@ -48,7 +48,7 @@ services:
       "--rpc-bind-ip=0.0.0.0",
       "--confirm-external-bind",
       "--add-exclusive-node=node_2:28080",
-      "--testnet",
+      "--regtest",
       "--no-igd",
       "--hide-my-port",
       "--non-interactive"
@@ -64,7 +64,7 @@ services:
     container_name: node_2
     command: [
       "monerod",
-      "--fixed-difficulty=150",
+      "--fixed-difficulty=200",
       "--p2p-bind-ip=0.0.0.0",
       "--p2p-bind-port=28080",
       "--rpc-bind-port=28081",
@@ -72,7 +72,7 @@ services:
       "--rpc-bind-ip=0.0.0.0",
       "--confirm-external-bind",
       "--block-notify=/bin/sh ./scripts/notifier.sh -X GET http://${BTCPAY_NOTIFY_HOST:-host.docker.internal}:${TESTS_PORT:-14142}/monerolikedaemoncallback/block?cryptoCode=xmr&hash=%s",
-      "--testnet",
+      "--regtest",
       "--add-exclusive-node=node_1:18080",
       "--no-igd",
       "--hide-my-port",
@@ -95,12 +95,12 @@ services:
       "monero-wallet-rpc",
       "--log-level=2",
       "--rpc-bind-ip=0.0.0.0",
-      "--testnet",
       "--disable-rpc-login",
       "--confirm-external-bind",
       "--rpc-bind-port=18082",
       "--non-interactive",
       "--trusted-daemon",
+      "--allow-mismatched-daemon-version",
       "--daemon-address=node_2:28081",
       "--wallet-dir=/wallet",
       "--tx-notify=/bin/sh ./scripts/notifier.sh -X GET http://${BTCPAY_NOTIFY_HOST:-host.docker.internal}:${TESTS_PORT:-14142}/monerolikedaemoncallback/tx?cryptoCode=xmr&hash=%s"
@@ -123,7 +123,6 @@ services:
       "--log-level=2",
       "--allow-mismatched-daemon-version",
       "--rpc-bind-ip=0.0.0.0",
-      "--testnet",
       "--disable-rpc-login",
       "--confirm-external-bind",
       "--rpc-bind-port=18092",

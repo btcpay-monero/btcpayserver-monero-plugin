@@ -28,8 +28,8 @@ public class MoneroPluginIntegrationTest(ITestOutputHelper helper) : MoneroInteg
         await s.StartAsync();
 
         var invoiceId = await SetupStoreWithXmrAndCreateInvoice(s, amount: "4.20",
-            "9yEzCbcYdg6MqZ5AkEh8V3YCriyN1tvmtWEHdBEUHkF6D6kN1MMD2Kd2QVWoTY67aNHNYKMUP3xfteLS2QNavJxpJdx6mWj",
-            "1f4668e8c1979b4c7dae13dc149fd95cd7ff2883becffe160c21f9e02c821c08");
+            "43S43rG2jJc7Dj1Pywjcu1Vq78xnETacP9tyLCdKKn2WD1vuzjVSGAUTK4ygNgkKqvQ9R9DCqB8NhPdJdrpv7UN642rgRua",
+            "1884e6e3c7f31d69cb9dd73d0e69656499dd8a12a152f70c59b561fe6b0fd702");
 
         // Pay half of the invoice
         await PayInvoice(s.Page, divisor: 2);
@@ -75,8 +75,8 @@ public class MoneroPluginIntegrationTest(ITestOutputHelper helper) : MoneroInteg
         await s.StartAsync();
 
         var invoiceId = await SetupStoreWithXmrAndCreateInvoice(s, amount: "4.20",
-            "9vGsWQCtxCWBXQBsmiRvPpgzNw6CL5ANqLip4UH8xXW7FrszpZTeAQdPxDp5H1vPnWa6UxFovxqqGBZQUnZ9i9GFBir3eHV",
-            "31d082a3fab955ec6abe83d0edbfae7a0fbae66358230ee3eb01c155c32e880d");
+            "4A4DAtyN2dK8XrYvCDpsoxguBZiPCMM2HJiqUDgSULG2gSHFYNAdsnyDecYzuCa9mEEZBFapRnAhcMW5vikPQzRD4656zdz",
+            "69b71e86fe69fb44cadd31c18afa54b61c5353dda2b086b73ec8ee2452f6320d");
 
         // Pay half of the invoice
         (decimal halfOfTheOriginalPay, string originalAddress) = await PayInvoice(s.Page, divisor: 2);
@@ -265,9 +265,9 @@ public class MoneroPluginIntegrationTest(ITestOutputHelper helper) : MoneroInteg
         await s.CreateNewStore();
         await s.Page.Locator("a.nav-link[href*='monerolike/XMR']").ClickAsync();
         await s.Page.Locator("input#PrimaryAddress")
-            .FillAsync("wrongprimaryaddressfSF6ZKGFT7MyGH73T6PTDekBBvsTAaWEUSM4bmJqDuYLizhA13jQkMRPpz9VXBCBqQQb6y5L");
+            .FillAsync("wrongprimaryaddresscu1Vq78xnETacP9tyLCdKKn2WD1vuzjVSGAUTK4ygNgkKqvQ9R9DCqB8NhPdJdrpv7UN642rgRua");
         await s.Page.Locator("input#PrivateViewKey")
-            .FillAsync("1f4668e8c1979b4c7dae13dc149fd95cd7ff2883becffe160c21f9e02c821c08");
+            .FillAsync("1884e6e3c7f31d69cb9dd73d0e69656499dd8a12a152f70c59b561fe6b0fd702");
         await s.Page.Locator("input#RestoreHeight").FillAsync("0");
         await s.Page.ClickAsync("button[name='command'][value='set-wallet-details']");
         var errorText = await s.Page
@@ -289,8 +289,8 @@ public class MoneroPluginIntegrationTest(ITestOutputHelper helper) : MoneroInteg
                 new GenerateFromKeysRequest
                 {
                     PrimaryAddress =
-                        "9yEzCbcYdg6MqZ5AkEh8V3YCriyN1tvmtWEHdBEUHkF6D6kN1MMD2Kd2QVWoTY67aNHNYKMUP3xfteLS2QNavJxpJdx6mWj",
-                    PrivateViewKey = "1f4668e8c1979b4c7dae13dc149fd95cd7ff2883becffe160c21f9e02c821c08",
+                        "43S43rG2jJc7Dj1Pywjcu1Vq78xnETacP9tyLCdKKn2WD1vuzjVSGAUTK4ygNgkKqvQ9R9DCqB8NhPdJdrpv7UN642rgRua",
+                    PrivateViewKey = "1884e6e3c7f31d69cb9dd73d0e69656499dd8a12a152f70c59b561fe6b0fd702",
                     WalletFileName = "wallet",
                     Password = ""
                 }, TestContext.Current.CancellationToken);
@@ -301,9 +301,9 @@ public class MoneroPluginIntegrationTest(ITestOutputHelper helper) : MoneroInteg
         await s.Page.Locator("a.nav-link[href*='monerolike/XMR']").ClickAsync();
         await s.Page.Locator("input#PrimaryAddress")
             .FillAsync(
-                "9yEzCbcYdg6MqZ5AkEh8V3YCriyN1tvmtWEHdBEUHkF6D6kN1MMD2Kd2QVWoTY67aNHNYKMUP3xfteLS2QNavJxpJdx6mWj");
+                "43S43rG2jJc7Dj1Pywjcu1Vq78xnETacP9tyLCdKKn2WD1vuzjVSGAUTK4ygNgkKqvQ9R9DCqB8NhPdJdrpv7UN642rgRua");
         await s.Page.Locator("input#PrivateViewKey")
-            .FillAsync("1f4668e8c1979b4c7dae13dc149fd95cd7ff2883becffe160c21f9e02c821c08");
+            .FillAsync("1884e6e3c7f31d69cb9dd73d0e69656499dd8a12a152f70c59b561fe6b0fd702");
         await s.Page.Locator("input#RestoreHeight").FillAsync("0");
         await s.Page.ClickAsync("button[name='command'][value='set-wallet-details']");
         var errorText = await s.Page
@@ -317,8 +317,8 @@ public class MoneroPluginIntegrationTest(ITestOutputHelper helper) : MoneroInteg
     public async Task ShouldLoadViewWalletOnStartUpIfExists()
     {
         const string primaryAddress =
-            "9yEzCbcYdg6MqZ5AkEh8V3YCriyN1tvmtWEHdBEUHkF6D6kN1MMD2Kd2QVWoTY67aNHNYKMUP3xfteLS2QNavJxpJdx6mWj";
-        const string privateViewKey = "1f4668e8c1979b4c7dae13dc149fd95cd7ff2883becffe160c21f9e02c821c08";
+            "43S43rG2jJc7Dj1Pywjcu1Vq78xnETacP9tyLCdKKn2WD1vuzjVSGAUTK4ygNgkKqvQ9R9DCqB8NhPdJdrpv7UN642rgRua";
+        const string privateViewKey = "1884e6e3c7f31d69cb9dd73d0e69656499dd8a12a152f70c59b561fe6b0fd702";
         await IntegrationTestUtils.CreateTestXmrWalletFilesViaRpc(primaryAddress, privateViewKey, "");
         await IntegrationTestUtils.CloseTestXmrWalletFilesViaRpc();
         await using var s = CreatePlaywrightTester();
@@ -343,8 +343,8 @@ public class MoneroPluginIntegrationTest(ITestOutputHelper helper) : MoneroInteg
     public async Task ShouldLoadViewWalletWithPasswordOnStartUpIfExists()
     {
         const string primaryAddress =
-            "9yEzCbcYdg6MqZ5AkEh8V3YCriyN1tvmtWEHdBEUHkF6D6kN1MMD2Kd2QVWoTY67aNHNYKMUP3xfteLS2QNavJxpJdx6mWj";
-        const string privateViewKey = "1f4668e8c1979b4c7dae13dc149fd95cd7ff2883becffe160c21f9e02c821c08";
+            "43S43rG2jJc7Dj1Pywjcu1Vq78xnETacP9tyLCdKKn2WD1vuzjVSGAUTK4ygNgkKqvQ9R9DCqB8NhPdJdrpv7UN642rgRua";
+        const string privateViewKey = "1884e6e3c7f31d69cb9dd73d0e69656499dd8a12a152f70c59b561fe6b0fd702";
         await IntegrationTestUtils.CreateTestXmrWalletWithPasswordAsync(primaryAddress, privateViewKey, "pass123",
             "wallet_password");
         await IntegrationTestUtils.CloseTestXmrWalletFilesViaRpc();
