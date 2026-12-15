@@ -17,7 +17,7 @@ public class MiningFixture : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         MoneroWalletConfig config = new();
-        config.SetSeed("alerts comb talent taxi beer skew mowing lukewarm gifts furnished woven boss thirsty faked jeans upon punch uttered woken typist mohawk enigma mostly noodles boss");
+        config.SetSeed("tweezers unlikely mighty afloat tugs otter return boat ghetto dunes gauze gorilla whipped situated idled atom tweezers stick arbitrary segments abyss happens swagger timber otter");
         await CashCowWallet.CreateWallet(config);
         await MineAtLeastToHeight(71);
 
@@ -49,7 +49,7 @@ public class MiningFixture : IAsyncLifetime
         if (miningStatus.IsActive != true)
         {
             await DaemonRpc.StartMining(
-                "9zUKfjbRQQyXtbmvBkvHYMZ5eZBnZP7BeUatxfyPKvQcE7L328PQM2v17e6XApTHzeFmrfypgbDSdVFGbB5xuapQEQU4ufE",
+                "43KxnPoY6vDTpQwHAWb9rBPnJVdVbWYW4GS3NFFADBvv94481rbTGyyGivDaKfGXV6RP72QCJ1qJXF9ESt7jCyFaU9ExVfq",
                 1,
                 false,
                 false
