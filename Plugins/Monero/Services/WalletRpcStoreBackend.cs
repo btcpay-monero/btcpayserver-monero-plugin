@@ -2,15 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
- 
+
 using BTCPayServer.Plugins.Monero.Configuration;
 using BTCPayServer.Plugins.Monero.Data;
- 
+
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
- 
+
 using Monero.Wallet.Rpc;
- 
+
 namespace BTCPayServer.Plugins.Monero.Services;
 
 public class WalletRpcStoreBackend : IMoneroStoreBackend

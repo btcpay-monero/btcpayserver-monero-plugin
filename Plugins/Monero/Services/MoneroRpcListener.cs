@@ -23,22 +23,22 @@ using Newtonsoft.Json.Linq;
 
 namespace BTCPayServer.Plugins.Monero.Services;
 
-public class MoneroListener : EventHostedServiceBase
+public class MoneroRpcListener : EventHostedServiceBase
 {
     private readonly InvoiceRepository _invoiceRepository;
     private readonly EventAggregator _eventAggregator;
     private readonly IMoneroRpcProvider _moneroRpcProvider;
     private readonly BTCPayNetworkProvider _networkProvider;
-    private readonly ILogger<MoneroListener> _logger;
+    private readonly ILogger<MoneroRpcListener> _logger;
     private readonly PaymentMethodHandlerDictionary _handlers;
     private readonly InvoiceActivator _invoiceActivator;
     private readonly PaymentService _paymentService;
 
-    public MoneroListener(InvoiceRepository invoiceRepository,
+    public MoneroRpcListener(InvoiceRepository invoiceRepository,
         EventAggregator eventAggregator,
         IMoneroRpcProvider moneroRpcProvider,
         BTCPayNetworkProvider networkProvider,
-        ILogger<MoneroListener> logger,
+        ILogger<MoneroRpcListener> logger,
         PaymentMethodHandlerDictionary handlers,
         InvoiceActivator invoiceActivator,
         PaymentService paymentService) : base(eventAggregator, logger)

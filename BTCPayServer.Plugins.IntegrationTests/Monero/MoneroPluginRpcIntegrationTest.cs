@@ -54,7 +54,7 @@ public class MoneroPluginRpcIntegrationTest(ITestOutputHelper helper) : MoneroRp
         Assert.Equal(newAccountIndex, selectedValue);
 
         // Mine some blocks to verify
-        await MiningFixture.MineToHeightOffset(23);
+        await MiningFixture.MineToHeightOffset(28);
 
         await AssertPartialPaymentState(s.Page, invoiceId);
 
@@ -101,7 +101,7 @@ public class MoneroPluginRpcIntegrationTest(ITestOutputHelper helper) : MoneroRp
         Assert.Equal(newAccountIndex, selectedValue);
 
         // Mine some blocks to verify
-        await MiningFixture.MineToHeightOffset(18);
+        await MiningFixture.MineToHeightOffset(28);
         TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
 
         await AssertPartialPaymentState(s.Page, invoiceId);
@@ -236,11 +236,15 @@ public class MoneroPluginRpcIntegrationTest(ITestOutputHelper helper) : MoneroRp
         await Assertions.Expect(amountPaidSection.Locator("dt.fs-2")).ToHaveTextAsync(expectedFiatAmount);
     }
 
-    private static async Task<(decimal AmountPaid, string Address)> PayInvoice(IPage page, int divisor = 1,
-        decimal? amountDueXmr = null, string? address = null)
+    private static async Task<(decimal AmountPaid, string Address)> PayInvoice(
+        IPage page,
+        int divisor = 1,
+        decimal? amountDueXmr = null,
+        string? address = null)
     {
         address ??= await page.Locator("#Address_XMR-CHAIN [data-text]")
             .GetAttributeAsync("data-text");
+
         if (amountDueXmr is null)
         {
             var raw = await page.Locator("#PaymentDetails-AmountDue dd.clipboard-button")
@@ -248,10 +252,12 @@ public class MoneroPluginRpcIntegrationTest(ITestOutputHelper helper) : MoneroRp
             amountDueXmr = decimal.Parse(raw!, CultureInfo.InvariantCulture);
         }
 
-        long piconero = (long)(amountDueXmr.Value * 1_000_000_000_000m) / divisor;
+        var piconero = (long)(amountDueXmr.Value * 1_000_000_000_000m / divisor);
+
         await GetCashCowWalletRpc().TransferAsync([
             new TransferDestination { Address = address!, Amount = piconero }
         ]);
+
         return (piconero / 1_000_000_000_000m, address!);
     }
 

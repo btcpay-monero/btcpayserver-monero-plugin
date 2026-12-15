@@ -17,7 +17,7 @@ namespace BTCPayServer.Plugins.Monero.Data.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("MoneroPlugin")
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -41,6 +41,23 @@ namespace BTCPayServer.Plugins.Monero.Data.Migrations
                     b.HasKey("StoreId");
 
                     b.ToTable("StoreWallets", "MoneroPlugin");
+                });
+
+            modelBuilder.Entity("BTCPayServer.Plugins.Monero.Data.MoneroSubaddressCounter", b =>
+                {
+                    b.Property<string>("StoreId")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<int>("Major")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("LastMinor")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("StoreId", "Major");
+
+                    b.ToTable("MoneroSubaddressCounter", "MoneroPlugin");
                 });
 #pragma warning restore 612, 618
         }
