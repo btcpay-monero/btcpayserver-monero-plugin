@@ -15,6 +15,8 @@ public abstract class MoneroIntegrationTestBase : UnitTestBase, IAsyncLifetime
         SetDefaultEnv("BTCPAY_XMR_DAEMON_URI", "http://127.0.0.1:18081");
         SetDefaultEnv("BTCPAY_XMR_WALLET_DAEMON_URI", "http://127.0.0.1:18082");
         SetDefaultEnv("BTCPAY_XMR_LWS_URI", "http://127.0.0.1:8443");
+        SetDefaultEnv("BTCPAY_XMR_LWS_ADMIN_URI", "http://127.0.0.1:8444");
+        SetDefaultEnv("BTCPAY_XMR_LWS_ZMQ_URI", "tcp://127.0.0.1:5556");
         SetDefaultEnv("BTCPAY_XMR_WALLET_DAEMON_WALLETDIR", "/wallet");
         SetDefaultEnv("BTCPAY_NODEFAULTCHAIN", "true");
         SetDefaultEnv("PLAYWRIGHT_HEADLESS", "false");

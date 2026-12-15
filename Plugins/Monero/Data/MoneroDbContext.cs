@@ -17,5 +17,6 @@ public class MoneroDbContext(DbContextOptions<MoneroDbContext> options) : BasePl
     {
         base.OnModelCreating(modelBuilder);
         modelBuilder.HasDefaultSchema("MoneroPlugin");
+        modelBuilder.Entity<MoneroSubaddressCounter>().HasKey(x => new { x.StoreId, x.Major });
     }
 }

@@ -13,6 +13,7 @@ using BTCPayServer.Payments;
 using BTCPayServer.Plugins.Monero.Configuration;
 using BTCPayServer.Plugins.Monero.Payments;
 using BTCPayServer.Plugins.Monero.Services;
+using BTCPayServer.Plugins.Monero.Utils;
 using BTCPayServer.Services.Invoices;
 using BTCPayServer.Services.Stores;
 
@@ -84,13 +85,10 @@ public class MoneroLikeStoreController : Controller
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to get accounts for {CryptoCode}", SanitizeForLog(cryptoCode));
+            _logger.LogError(ex, "Failed to get accounts for {CryptoCode}", LogSanitizer.Sanitize(cryptoCode));
             return null;
         }
     }
-
-    private static string SanitizeForLog(string value) =>
-        value?.Replace("\r", string.Empty).Replace("\n", string.Empty) ?? string.Empty;
 
     private MoneroLikePaymentMethodViewModel GetMoneroPaymentMethodViewModel(
         StoreData storeData, string cryptoCode,
@@ -277,7 +275,7 @@ public class MoneroLikeStoreController : Controller
                     MoneroLikeSettlementThresholdChoice.AtLeastOne => 1,
                     MoneroLikeSettlementThresholdChoice.AtLeastTen => 10,
                     MoneroLikeSettlementThresholdChoice.Custom when viewModel.CustomSettlementConfirmationThreshold is
-                        { } custom => custom,
+                    { } custom => custom,
                     _ => null
                 }
             });
