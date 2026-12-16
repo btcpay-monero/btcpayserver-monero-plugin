@@ -54,7 +54,7 @@ public class MoneroPluginIntegrationTest(ITestOutputHelper helper) : MoneroInteg
         Assert.Equal(newAccountIndex, selectedValue);
 
         // Mine some blocks to verify
-        await MiningFixture.MineToHeightOffset(18);
+        await MiningFixture.MineToHeightOffset(23);
 
         await AssertPartialPaymentState(s.Page, invoiceId);
 
@@ -109,7 +109,7 @@ public class MoneroPluginIntegrationTest(ITestOutputHelper helper) : MoneroInteg
         // Pay the invoice with original half
         await PayInvoice(s.Page, 1, halfOfTheOriginalPay, originalAddress);
 
-        await MiningFixture.MineToHeightOffset(17);
+        await MiningFixture.MineToHeightOffset(23);
 
         // Pay the invoice fully
         await PayInvoice(s.Page);
