@@ -18,7 +18,7 @@ using Xunit;
 namespace BTCPayServer.Plugins.IntegrationTests.Monero;
 
 [Collection("Mining")]
-public class MoneroPluginIntegrationTest(ITestOutputHelper helper) : MoneroIntegrationTestBase(helper)
+public class MoneroPluginRpcIntegrationTest(ITestOutputHelper helper) : MoneroRpcIntegrationTestBase(helper)
 {
     [Fact(Timeout = 300_000)]
     public async Task ShouldSettleInvoiceAfterPartialThenFullPayment()
@@ -28,8 +28,8 @@ public class MoneroPluginIntegrationTest(ITestOutputHelper helper) : MoneroInteg
         await s.StartAsync();
 
         var invoiceId = await SetupStoreWithXmrAndCreateInvoice(s, amount: "4.20",
-            "43S43rG2jJc7Dj1Pywjcu1Vq78xnETacP9tyLCdKKn2WD1vuzjVSGAUTK4ygNgkKqvQ9R9DCqB8NhPdJdrpv7UN642rgRua",
-            "1884e6e3c7f31d69cb9dd73d0e69656499dd8a12a152f70c59b561fe6b0fd702");
+            "46Rfn53jQRgYRjTjcX8BnxdKivDcqEkWtSiAqW4KsHy2MiPPweECCEGczzwnTy16mUBxbWBZdAZg8ZASjQ1cEYwA7eZ47ZV",
+            "942910761ec1dacda5aab7e2962a4afef0190f8ebfdb706ba0248fcf3243ad01");
 
         // Pay half of the invoice
         await PayInvoice(s.Page, divisor: 2);
@@ -54,7 +54,7 @@ public class MoneroPluginIntegrationTest(ITestOutputHelper helper) : MoneroInteg
         Assert.Equal(newAccountIndex, selectedValue);
 
         // Mine some blocks to verify
-        await MiningFixture.MineToHeightOffset(23);
+        await MiningFixture.MineToHeightOffset(28);
 
         await AssertPartialPaymentState(s.Page, invoiceId);
 
@@ -101,7 +101,7 @@ public class MoneroPluginIntegrationTest(ITestOutputHelper helper) : MoneroInteg
         Assert.Equal(newAccountIndex, selectedValue);
 
         // Mine some blocks to verify
-        await MiningFixture.MineToHeightOffset(18);
+        await MiningFixture.MineToHeightOffset(28);
         TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
 
         await AssertPartialPaymentState(s.Page, invoiceId);
@@ -217,17 +217,6 @@ public class MoneroPluginIntegrationTest(ITestOutputHelper helper) : MoneroInteg
         Assert.Equal(privateViewKey, wallet.PrivateViewKey);
     }
 
-    private static async Task AssertPartialPaymentState(IPage page, string invoiceId)
-    {
-        await page.Locator("a.nav-link[href*='invoices']").ClickAsync();
-        var partialBadge = page.Locator($"[data-invoice-state-badge='{invoiceId}']");
-        await Assertions.Expect(partialBadge).ToContainTextAsync("New (paid partial) ");
-        await page.Locator(".invoice-details-link").ClickAsync();
-        await page.Locator("a.invoice-checkout-link").ClickAsync();
-        await Assertions.Expect(page.Locator("#PaymentInfo"))
-            .ToContainTextAsync("The invoice hasn't been paid in full.");
-    }
-
     private static async Task AssertFullyPaidReceipt(IPage page, string expectedFiatAmount)
     {
         await page.Locator("#ReceiptLink").ClickAsync();
@@ -236,11 +225,15 @@ public class MoneroPluginIntegrationTest(ITestOutputHelper helper) : MoneroInteg
         await Assertions.Expect(amountPaidSection.Locator("dt.fs-2")).ToHaveTextAsync(expectedFiatAmount);
     }
 
-    private static async Task<(decimal AmountPaid, string Address)> PayInvoice(IPage page, int divisor = 1,
-        decimal? amountDueXmr = null, string? address = null)
+    private static async Task<(decimal AmountPaid, string Address)> PayInvoice(
+        IPage page,
+        int divisor = 1,
+        decimal? amountDueXmr = null,
+        string? address = null)
     {
         address ??= await page.Locator("#Address_XMR-CHAIN [data-text]")
             .GetAttributeAsync("data-text");
+
         if (amountDueXmr is null)
         {
             var raw = await page.Locator("#PaymentDetails-AmountDue dd.clipboard-button")
@@ -248,10 +241,12 @@ public class MoneroPluginIntegrationTest(ITestOutputHelper helper) : MoneroInteg
             amountDueXmr = decimal.Parse(raw!, CultureInfo.InvariantCulture);
         }
 
-        long piconero = (long)(amountDueXmr.Value * 1_000_000_000_000m) / divisor;
+        var piconero = (long)(amountDueXmr.Value * 1_000_000_000_000m / divisor);
+
         await GetCashCowWalletRpc().TransferAsync([
             new TransferDestination { Address = address!, Amount = piconero }
         ]);
+
         return (piconero / 1_000_000_000_000m, address!);
     }
 
@@ -329,10 +324,10 @@ public class MoneroPluginIntegrationTest(ITestOutputHelper helper) : MoneroInteg
         await AssertWalletPersisted(s, primaryAddress, privateViewKey);
 
         var walletRpcIsAvailable = await s.Page
-            .Locator("li.list-group-item:text('Wallet RPC available: True')")
+            .Locator("li.list-group-item:text('Wallet available: True')")
             .InnerTextAsync();
 
-        Assert.Contains("Wallet RPC available: True", walletRpcIsAvailable);
+        Assert.Contains("Wallet available: True", walletRpcIsAvailable);
     }
 
     [Fact(
@@ -356,9 +351,9 @@ public class MoneroPluginIntegrationTest(ITestOutputHelper helper) : MoneroInteg
         await AssertWalletPersisted(s, primaryAddress, privateViewKey);
 
         var walletRpcIsAvailable = await s.Page
-            .Locator("li.list-group-item:text('Wallet RPC available: True')")
+            .Locator("li.list-group-item:text('Wallet available: True')")
             .InnerTextAsync();
 
-        Assert.Contains("Wallet RPC available: True", walletRpcIsAvailable);
+        Assert.Contains("Wallet available: True", walletRpcIsAvailable);
     }
 }

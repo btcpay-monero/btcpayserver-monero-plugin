@@ -1,11 +1,13 @@
 @using BTCPayServer.Abstractions.Models
-@using MoneroLikePaymentMethodViewModel = BTCPayServer.Plugins.Monero.Controllers.UIMoneroLikeStoreController.MoneroLikePaymentMethodViewModel
-@using MoneroLikeSettlementThresholdChoice = BTCPayServer.Plugins.Monero.Controllers.UIMoneroLikeStoreController.MoneroLikeSettlementThresholdChoice;
+@using BTCPayServer.Plugins.Monero.Utils
+@using MoneroLikePaymentMethodViewModel = BTCPayServer.Plugins.Monero.Controllers.MoneroLikeStoreController.MoneroLikePaymentMethodViewModel
+@using MoneroLikeSettlementThresholdChoice = BTCPayServer.Plugins.Monero.Controllers.MoneroLikeStoreController.MoneroLikeSettlementThresholdChoice;
 @model MoneroLikePaymentMethodViewModel
 
 @{
     ViewData.SetLayoutModel(new LayoutModel(Model.CryptoCode, StringLocalizer["{0} Settings", Model.CryptoCode]));
     Layout = "_Layout";
+    var backend = MoneroBackendResolver.Resolve();
 }
 
 <partial name="_StatusMessage" />
@@ -22,7 +24,12 @@
                 <ul class="list-group list-group-flush">
                     <li class="list-group-item">Node available: @Model.Summary.DaemonAvailable</li>
                     <li class="list-group-item">Node version: @(Model.Summary.Restricted && string.IsNullOrWhiteSpace(Model.Summary.DaemonVersion) ? "restricted" : Model.Summary.DaemonVersion ?? "")</li>
-                    <li class="list-group-item">Wallet RPC available: @Model.Summary.WalletAvailable</li>
+                    @if (backend == MoneroBackend.LwsServer)
+                    {
+                        <li class="list-group-item">Light wallet server available: @Model.Summary.LwsAvailable</li>
+                        <li class="list-group-item">Light wallet server version: @Model.Summary.LwsVersion</li>
+                    }
+                    <li class="list-group-item">Wallet available: @Model.Summary.WalletAvailable</li>
                     <li class="list-group-item">Last updated: @Model.Summary.UpdatedAt</li>
                     <li class="list-group-item">Synced: @Model.Summary.Synced (@Model.Summary.CurrentHeight / @Model.Summary.TargetHeight)</li>
                 </ul>
@@ -69,23 +76,17 @@
 
                 <input type="hidden" asp-for="CryptoCode"/>
                 <div class="form-group">
-                    <label asp-for="AccountIndex" class="control-label"></label>
-                    @if (@Model.Accounts != null && Model.Accounts.Any())
+                    @if (Model.Accounts != null && Model.Accounts.Any())
                     {
+                        <label asp-for="AccountIndex" class="control-label"></label>
                         <select asp-for="AccountIndex" asp-items="Model.Accounts" class="form-control"></select>
                         <span asp-validation-for="AccountIndex" class="text-danger"></span>
+
+                        <div class="input-group my-3">
+                            <input type="text" class="form-control" placeholder="@StringLocalizer["New account label"]" asp-for="NewAccountLabel">
+                            <button name="command" value="add-account" class="input-group-text btn btn-secondary" type="submit">Add account</button>
+                        </div>
                     }
-                    else
-                    {
-                        <span>No accounts available on the current wallet</span>
-                        <input type="hidden" asp-for="AccountIndex"/>
-                    }
-                </div>
-                <div class="form-group">
-                    <div class="input-group my-3">
-                        <input type="text" class="form-control" placeholder="@StringLocalizer["New account label"]" asp-for="NewAccountLabel">
-                        <button name="command" value="add-account" class="input-group-text btn btn-secondary" type="submit">Add account</button>
-                    </div>
                 </div>
 
                 <div class="form-group d-flex align-items-center">

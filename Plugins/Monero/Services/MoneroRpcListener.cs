@@ -23,22 +23,22 @@ using Newtonsoft.Json.Linq;
 
 namespace BTCPayServer.Plugins.Monero.Services;
 
-public class MoneroListener : EventHostedServiceBase
+public class MoneroRpcListener : EventHostedServiceBase
 {
     private readonly InvoiceRepository _invoiceRepository;
     private readonly EventAggregator _eventAggregator;
     private readonly IMoneroRpcProvider _moneroRpcProvider;
     private readonly BTCPayNetworkProvider _networkProvider;
-    private readonly ILogger<MoneroListener> _logger;
+    private readonly ILogger<MoneroRpcListener> _logger;
     private readonly PaymentMethodHandlerDictionary _handlers;
     private readonly InvoiceActivator _invoiceActivator;
     private readonly PaymentService _paymentService;
 
-    public MoneroListener(InvoiceRepository invoiceRepository,
+    public MoneroRpcListener(InvoiceRepository invoiceRepository,
         EventAggregator eventAggregator,
         IMoneroRpcProvider moneroRpcProvider,
         BTCPayNetworkProvider networkProvider,
-        ILogger<MoneroListener> logger,
+        ILogger<MoneroRpcListener> logger,
         PaymentMethodHandlerDictionary handlers,
         InvoiceActivator invoiceActivator,
         PaymentService paymentService) : base(eventAggregator, logger)
@@ -57,12 +57,12 @@ public class MoneroListener : EventHostedServiceBase
     {
         base.SubscribeToEvents();
         Subscribe<MoneroEvent>();
-        Subscribe<MoneroRpcProvider.MoneroDaemonStateChange>();
+        Subscribe<MoneroDaemonStateChange>();
     }
 
     protected override async Task ProcessEvent(object evt, CancellationToken cancellationToken)
     {
-        if (evt is MoneroRpcProvider.MoneroDaemonStateChange stateChange)
+        if (evt is MoneroDaemonStateChange stateChange)
         {
             if (_moneroRpcProvider.IsAvailable(stateChange.CryptoCode))
             {
@@ -159,6 +159,13 @@ public class MoneroListener : EventHostedServiceBase
             List<long> subaddressIndicesForCurrentAccount = accountToAddressQuery.GetValueOrDefault(currentAccountIndex, []);
             subaddressIndicesForCurrentAccount.Add(expandedInvoice.PaymentMethodDetails.AddressIndex);
             accountToAddressQuery[currentAccountIndex] = subaddressIndicesForCurrentAccount;
+        }
+
+        foreach (var kv in accountToAddressQuery)
+        {
+            _logger.LogInformation(
+                "XMR get_transfers query: account={Account} subaddrs=[{Indices}]",
+                kv.Key, string.Join(",", kv.Value.Distinct()));
         }
 
         var tasks = accountToAddressQuery.ToDictionary(datas => datas.Key,
@@ -351,10 +358,24 @@ public class MoneroListener : EventHostedServiceBase
             InvoiceSettledConfirmationThreshold = promptDetails.InvoiceSettledConfirmationThreshold
         };
 
+        _logger.LogInformation(
+            "XMR candidate payment: invoice={InvoiceId} invoiceTime={InvoiceTime:o} tx={TxId} " +
+            "txAcct={TxAcct} txSubaddr={TxSubaddr} txAddr={TxAddr} amount={Amount} " +
+            "height={Height} confs={Confs} locktime={Locktime} " +
+            "promptAcct={PromptAcct} promptIdx={PromptIdx} promptDest={PromptDest}",
+            invoice.Id, invoice.InvoiceTime, txId,
+            subaccountIndex, subaddressIndex, address, totalAmount,
+            blockHeight, confirmations, locktime,
+            promptDetails.AccountIndex, promptDetails.AddressIndex,
+            invoice.GetPaymentPrompt(pmi)?.Destination);
+
         // set destination address from transfer
         var prompt = invoice.GetPaymentPrompt(pmi);
         if (prompt != null && prompt.Destination != address)
         {
+            _logger.LogWarning(
+                "XMR prompt destination overwritten: invoice={InvoiceId} old={Old} new={New}",
+                invoice.Id, prompt.Destination, address);
             prompt.Destination = address;
             await _invoiceRepository.UpdatePrompt(invoice.Id, prompt, [address]);
             invoice = await _invoiceRepository.GetInvoice(invoice.Id);
@@ -372,11 +393,11 @@ public class MoneroListener : EventHostedServiceBase
         }.Set(invoice, handler, details);
 
 
-        //check if this tx exists as a payment to this invoice already
+        // check if this tx exists as a payment to this invoice already
         var alreadyExistingPaymentThatMatches = GetAllMoneroLikePayments(invoice, cryptoCode)
             .SingleOrDefault(c => c.Id == paymentData.Id && c.PaymentMethodId == pmi);
 
-        //if it doesnt, add it and assign a new monerolike address to the system if a balance is still due
+        // if it doesn't, add it and assign a new monerolike address to the system if a balance is still due
         if (alreadyExistingPaymentThatMatches == null)
         {
             var payment = await _paymentService.AddPayment(paymentData, [txId]);
@@ -387,7 +408,7 @@ public class MoneroListener : EventHostedServiceBase
         }
         else
         {
-            //else update it with the new data
+            // else update it with the new data
             alreadyExistingPaymentThatMatches.Status = status;
             alreadyExistingPaymentThatMatches.Details = JToken.FromObject(details, handler.Serializer);
             paymentsToUpdate.Add((alreadyExistingPaymentThatMatches, invoice));

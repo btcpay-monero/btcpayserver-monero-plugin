@@ -13,11 +13,14 @@ using BTCPayServer.Plugins.Monero.Configuration;
 using BTCPayServer.Plugins.Monero.Data;
 using BTCPayServer.Plugins.Monero.Payments;
 using BTCPayServer.Plugins.Monero.Services;
+using BTCPayServer.Plugins.Monero.Utils;
 using BTCPayServer.Services;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+
+using Monero.Lws.Crypto.Derivation;
 
 using NBitcoin;
 
@@ -39,6 +42,7 @@ public class MoneroPlugin : BaseBTCPayServerPlugin
         var pluginServices = (PluginServiceCollection)services;
         var prov = pluginServices.BootstrapServices.GetRequiredService<NBXplorerNetworkProvider>();
         var chainName = prov.NetworkType;
+        var backend = MoneroBackendResolver.Resolve();
 
         var network = new MoneroLikeSpecificBtcPayNetwork
         {
@@ -61,7 +65,7 @@ public class MoneroPlugin : BaseBTCPayServerPlugin
         services.AddBTCPayNetwork(network)
             .AddTransactionLinkProvider(pmi, new SimpleTransactionLinkProvider(blockExplorerLink));
 
-        services.AddSingleton(ConfigureMoneroLikeConfiguration);
+        services.AddSingleton(provider => ConfigureMoneroLikeConfiguration(provider, backend));
         services.AddHttpClient("XMRclient")
             .ConfigurePrimaryHttpMessageHandler(provider =>
             {
@@ -75,10 +79,33 @@ public class MoneroPlugin : BaseBTCPayServerPlugin
                         PreAuthenticate = true
                     };
             });
-        services.AddSingleton<IMoneroRpcProvider, MoneroRpcProvider>();
-        services.AddHostedService<MoneroLikeSummaryUpdaterHostedService>();
-        services.AddHostedService<MoneroListener>();
-        services.AddHostedService<MoneroLoadUpService>();
+
+        switch (backend)
+        {
+            case MoneroBackend.LwsServer:
+                services.AddSingleton<ISubaddressDeriver, MoneroSubaddressDeriver>();
+                services.AddSingleton<IMoneroLwsProvider, MoneroLwsProvider>();
+                services.AddSingleton<IMoneroStoreBackend, LwsStoreBackend>();
+                services.AddSingleton<IMoneroSummaryProvider>(p => p.GetRequiredService<IMoneroLwsProvider>());
+                services.AddSingleton<IMoneroInvoiceBackend, LwsInvoiceBackend>();
+                services.AddHostedService<MoneroSummaryLwsUpdater>();
+                services.AddHostedService<MoneroLwsLoadUpService>();
+                services.AddHostedService<MoneroLwsPaymentListener>();
+                services.AddHostedService<MoneroLwsZmqListener>();
+                break;
+            case MoneroBackend.WalletRpc:
+                services.AddSingleton<IMoneroRpcProvider, MoneroRpcProvider>();
+                services.AddSingleton<IMoneroStoreBackend, WalletRpcStoreBackend>();
+                services.AddSingleton<IMoneroInvoiceBackend, WalletRpcInvoiceBackend>();
+                services.AddSingleton<IMoneroSummaryProvider>(p => p.GetRequiredService<IMoneroRpcProvider>());
+                services.AddHostedService<MoneroSummaryRpcUpdater>();
+                services.AddHostedService<MoneroRpcLoadUpService>();
+                services.AddHostedService<MoneroRpcListener>();
+                break;
+            default:
+                throw new InvalidOperationException($"Unsupported Monero backend: {MoneroBackendResolver.Resolve()}");
+        }
+
         services.AddSingleton(provider =>
             (IPaymentMethodHandler)ActivatorUtilities.CreateInstance(provider, typeof(MoneroLikePaymentMethodHandler),
                 network));
@@ -105,7 +132,8 @@ public class MoneroPlugin : BaseBTCPayServerPlugin
         }
     }
 
-    private static MoneroLikeConfiguration ConfigureMoneroLikeConfiguration(IServiceProvider serviceProvider)
+    private static MoneroLikeConfiguration ConfigureMoneroLikeConfiguration(
+        IServiceProvider serviceProvider, MoneroBackend backend)
     {
         var configuration = serviceProvider.GetService<IConfiguration>();
         var btcPayNetworkProvider = serviceProvider.GetService<BTCPayNetworkProvider>();
@@ -131,18 +159,68 @@ public class MoneroPlugin : BaseBTCPayServerPlugin
             var daemonPassword =
                 configuration.GetOrDefault<string>(
                     $"{moneroLikeSpecificBtcPayNetwork.CryptoCode}_daemon_password", null);
-            if (daemonUri == null || walletDaemonUri == null)
+            var lwsUri =
+                configuration.GetOrDefault<Uri>(
+                    $"{moneroLikeSpecificBtcPayNetwork.CryptoCode}_lws_uri", null);
+            var lwsZmqUri =
+                configuration.GetOrDefault<Uri>(
+                    $"{moneroLikeSpecificBtcPayNetwork.CryptoCode}_lws_zmq_uri", null);
+            var lwsAdminUri =
+                configuration.GetOrDefault<Uri>(
+                    $"{moneroLikeSpecificBtcPayNetwork.CryptoCode}_lws_admin_uri", null);
+            var lwsUsername =
+                configuration.GetOrDefault<string>(
+                    $"{moneroLikeSpecificBtcPayNetwork.CryptoCode}_lws_username", null);
+            var lwsPassword =
+                configuration.GetOrDefault<string>(
+                    $"{moneroLikeSpecificBtcPayNetwork.CryptoCode}_lws_password", null);
+
+            var isLwsBackend = backend == MoneroBackend.LwsServer;
+            if (isLwsBackend
+                    ? lwsUri is null || lwsZmqUri is null || lwsAdminUri is null
+                    : daemonUri is null || walletDaemonUri is null)
             {
                 var logger = serviceProvider.GetRequiredService<ILogger<MoneroPlugin>>();
                 var cryptoCode = moneroLikeSpecificBtcPayNetwork.CryptoCode.ToUpperInvariant();
-                if (daemonUri is null)
-                {
-                    logger.LogWarning("BTCPAY_{CryptoCode}_DAEMON_URI is not configured", cryptoCode);
-                }
 
-                if (walletDaemonUri is null)
+                if (isLwsBackend)
                 {
-                    logger.LogWarning("BTCPAY_{CryptoCode}_WALLET_DAEMON_URI is not configured", cryptoCode);
+                    if (lwsUri is null)
+                    {
+                        logger.LogWarning("BTCPAY_{CryptoCode}_LWS_URI is not configured", cryptoCode);
+                    }
+
+                    if (lwsZmqUri is null)
+                    {
+                        logger.LogWarning("BTCPAY_{CryptoCode}_LWS_ZMQ_URI is not configured", cryptoCode);
+                    }
+
+                    if (lwsAdminUri is null)
+                    {
+                        logger.LogWarning("BTCPAY_{CryptoCode}_LWS_ADMIN_URI is not configured", cryptoCode);
+                    }
+
+                    if (lwsUsername is null)
+                    {
+                        logger.LogWarning("BTCPAY_{CryptoCode}_LWS_USERNAME is not configured", cryptoCode);
+                    }
+
+                    if (lwsPassword is null)
+                    {
+                        logger.LogWarning("BTCPAY_{CryptoCode}_LWS_PASSWORD is not configured", cryptoCode);
+                    }
+                }
+                else
+                {
+                    if (daemonUri is null)
+                    {
+                        logger.LogWarning("BTCPAY_{CryptoCode}_DAEMON_URI is not configured", cryptoCode);
+                    }
+
+                    if (walletDaemonUri is null)
+                    {
+                        logger.LogWarning("BTCPAY_{CryptoCode}_WALLET_DAEMON_URI is not configured", cryptoCode);
+                    }
                 }
 
                 logger.LogWarning("{CryptoCode} got disabled as it is not fully configured.", cryptoCode);
@@ -156,7 +234,12 @@ public class MoneroPlugin : BaseBTCPayServerPlugin
                         Username = daemonUsername,
                         Password = daemonPassword,
                         InternalWalletRpcUri = walletDaemonUri,
-                        WalletDirectory = walletDaemonWalletDirectory
+                        WalletDirectory = walletDaemonWalletDirectory,
+                        LwsUri = lwsUri,
+                        LwsZmqUri = lwsZmqUri,
+                        LwsAdminUri = lwsAdminUri,
+                        LwsUsername = lwsUsername,
+                        LwsPassword = lwsPassword
                     });
             }
         }

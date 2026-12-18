@@ -20,7 +20,7 @@
 		m.DepositAddress = payment.Destination;
 		m.Amount = payment.Value.ToString(CultureInfo.InvariantCulture);
 
-		var confReq = MoneroListener.ConfirmationsRequired(onChainPaymentData, payment.InvoiceEntity.SpeedPolicy);
+		var confReq = MoneroRpcListener.ConfirmationsRequired(onChainPaymentData, payment.InvoiceEntity.SpeedPolicy);
 		var confCount = onChainPaymentData.ConfirmationCount;
 		confCount = Math.Min(confReq, confCount);
 		m.Confirmations = $"{confCount} / {confReq}";
