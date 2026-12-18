@@ -1,5 +1,7 @@
 using BTCPayServer.Tests;
 
+using Microsoft.Playwright;
+
 using Monero.Common;
 using Monero.Daemon;
 using Monero.Wallet;
@@ -42,6 +44,34 @@ public abstract class MoneroIntegrationTestBase : UnitTestBase, IAsyncLifetime
         if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(key)))
         {
             Environment.SetEnvironmentVariable(key, defaultValue);
+        }
+    }
+
+    protected static async Task AssertPartialPaymentState(IPage page, string invoiceId)
+    {
+        await page.Locator("a.nav-link[href*='invoices']").ClickAsync();
+        await ExpectBadgeWithReload(page, invoiceId, "New (paid partial)");
+        await page.Locator(".invoice-details-link").ClickAsync();
+        await page.Locator("a.invoice-checkout-link").ClickAsync();
+        await Assertions.Expect(page.Locator("#PaymentInfo"))
+            .ToContainTextAsync("The invoice hasn't been paid in full.");
+    }
+
+    private static async Task ExpectBadgeWithReload(IPage page, string invoiceId, string text, int timeoutMs = 60_000)
+    {
+        var badge = page.Locator($"[data-invoice-state-badge='{invoiceId}']");
+        var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+        while (true)
+        {
+            try
+            {
+                await Assertions.Expect(badge).ToContainTextAsync(text, new LocatorAssertionsToContainTextOptions { Timeout = 2_000 });
+                return;
+            }
+            catch (Exception) when (DateTime.UtcNow < deadline)
+            {
+                await page.ReloadAsync();
+            }
         }
     }
 }

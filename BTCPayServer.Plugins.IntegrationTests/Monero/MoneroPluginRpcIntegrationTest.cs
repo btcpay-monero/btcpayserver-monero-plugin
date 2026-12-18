@@ -28,8 +28,8 @@ public class MoneroPluginRpcIntegrationTest(ITestOutputHelper helper) : MoneroRp
         await s.StartAsync();
 
         var invoiceId = await SetupStoreWithXmrAndCreateInvoice(s, amount: "4.20",
-            "43S43rG2jJc7Dj1Pywjcu1Vq78xnETacP9tyLCdKKn2WD1vuzjVSGAUTK4ygNgkKqvQ9R9DCqB8NhPdJdrpv7UN642rgRua",
-            "1884e6e3c7f31d69cb9dd73d0e69656499dd8a12a152f70c59b561fe6b0fd702");
+            "46Rfn53jQRgYRjTjcX8BnxdKivDcqEkWtSiAqW4KsHy2MiPPweECCEGczzwnTy16mUBxbWBZdAZg8ZASjQ1cEYwA7eZ47ZV",
+            "942910761ec1dacda5aab7e2962a4afef0190f8ebfdb706ba0248fcf3243ad01");
 
         // Pay half of the invoice
         await PayInvoice(s.Page, divisor: 2);
@@ -215,17 +215,6 @@ public class MoneroPluginRpcIntegrationTest(ITestOutputHelper helper) : MoneroRp
         Assert.NotNull(wallet);
         Assert.Equal(primaryAddress, wallet.PrimaryAddress);
         Assert.Equal(privateViewKey, wallet.PrivateViewKey);
-    }
-
-    private static async Task AssertPartialPaymentState(IPage page, string invoiceId)
-    {
-        await page.Locator("a.nav-link[href*='invoices']").ClickAsync();
-        var partialBadge = page.Locator($"[data-invoice-state-badge='{invoiceId}']");
-        await Assertions.Expect(partialBadge).ToContainTextAsync("New (paid partial) ");
-        await page.Locator(".invoice-details-link").ClickAsync();
-        await page.Locator("a.invoice-checkout-link").ClickAsync();
-        await Assertions.Expect(page.Locator("#PaymentInfo"))
-            .ToContainTextAsync("The invoice hasn't been paid in full.");
     }
 
     private static async Task AssertFullyPaidReceipt(IPage page, string expectedFiatAmount)

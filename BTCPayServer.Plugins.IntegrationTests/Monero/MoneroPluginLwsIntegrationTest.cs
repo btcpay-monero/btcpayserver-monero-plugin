@@ -93,17 +93,6 @@ public class MoneroPluginLwsIntegrationTest(ITestOutputHelper helper) : MoneroLw
         Assert.Equal(originalAddress, destinations[1]);
     }
 
-    private static async Task AssertPartialPaymentState(IPage page, string invoiceId)
-    {
-        await page.Locator("a.nav-link[href*='invoices']").ClickAsync();
-        var partialBadge = page.Locator($"[data-invoice-state-badge='{invoiceId}']");
-        await Assertions.Expect(partialBadge).ToContainTextAsync("New (paid partial) ");
-        await page.Locator(".invoice-details-link").ClickAsync();
-        await page.Locator("a.invoice-checkout-link").ClickAsync();
-        await Assertions.Expect(page.Locator("#PaymentInfo"))
-            .ToContainTextAsync("The invoice hasn't been paid in full.");
-    }
-
     private static async Task<(decimal AmountPaid, string Address)> PayInvoice(
         IPage page,
         int divisor = 1,
