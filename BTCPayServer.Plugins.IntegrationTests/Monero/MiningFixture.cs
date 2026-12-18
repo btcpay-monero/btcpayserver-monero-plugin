@@ -19,6 +19,8 @@ public class MiningFixture : IAsyncLifetime
         MoneroWalletConfig config = new();
         config.SetSeed("tweezers unlikely mighty afloat tugs otter return boat ghetto dunes gauze gorilla whipped situated idled atom tweezers stick arbitrary segments abyss happens swagger timber otter");
         await CashCowWallet.CreateWallet(config);
+        // The chain may already be mined (blockchain-cache/README.md), so let the wallet catch up before checking its height.
+        await CashCowWallet.Sync(null, null);
         await MineAtLeastToHeight(71);
 
         List<MoneroAccount> moneroAccounts = await CashCowWallet.GetAccounts(true, false, null);
