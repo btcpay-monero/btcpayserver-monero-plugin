@@ -242,10 +242,6 @@ public class MoneroPluginLwsIntegrationTest(ITestOutputHelper helper) : MoneroLw
             .GetByText("View-only wallet created. The wallet will soon become available.")
             .InnerTextAsync();
         Assert.Contains("View-only wallet created", message);
-        // await AssertWalletPersisted(s, primaryAddress, privateViewKey);
-        await Task.Delay(TimeSpan.FromSeconds(5),
-            TestContext.Current
-                .CancellationToken); // wallet-rpc needs some time to create wallet files. refactor this later
 
         // Set rate provider
         await s.Page.Locator("#menu-item-General").ClickAsync();

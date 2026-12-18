@@ -161,6 +161,13 @@ public class MoneroRpcListener : EventHostedServiceBase
             accountToAddressQuery[currentAccountIndex] = subaddressIndicesForCurrentAccount;
         }
 
+        foreach (var kv in accountToAddressQuery)
+        {
+            _logger.LogInformation(
+                "XMR get_transfers query: account={Account} subaddrs=[{Indices}]",
+                kv.Key, string.Join(",", kv.Value.Distinct()));
+        }
+
         var tasks = accountToAddressQuery.ToDictionary(datas => datas.Key,
             datas => moneroWalletRpcClient.SendCommandAsync<GetTransfersRequest, GetTransfersResponse>(
                 "get_transfers",
@@ -351,10 +358,24 @@ public class MoneroRpcListener : EventHostedServiceBase
             InvoiceSettledConfirmationThreshold = promptDetails.InvoiceSettledConfirmationThreshold
         };
 
+        _logger.LogInformation(
+            "XMR candidate payment: invoice={InvoiceId} invoiceTime={InvoiceTime:o} tx={TxId} " +
+            "txAcct={TxAcct} txSubaddr={TxSubaddr} txAddr={TxAddr} amount={Amount} " +
+            "height={Height} confs={Confs} locktime={Locktime} " +
+            "promptAcct={PromptAcct} promptIdx={PromptIdx} promptDest={PromptDest}",
+            invoice.Id, invoice.InvoiceTime, txId,
+            subaccountIndex, subaddressIndex, address, totalAmount,
+            blockHeight, confirmations, locktime,
+            promptDetails.AccountIndex, promptDetails.AddressIndex,
+            invoice.GetPaymentPrompt(pmi)?.Destination);
+
         // set destination address from transfer
         var prompt = invoice.GetPaymentPrompt(pmi);
         if (prompt != null && prompt.Destination != address)
         {
+            _logger.LogWarning(
+                "XMR prompt destination overwritten: invoice={InvoiceId} old={Old} new={New}",
+                invoice.Id, prompt.Destination, address);
             prompt.Destination = address;
             await _invoiceRepository.UpdatePrompt(invoice.Id, prompt, [address]);
             invoice = await _invoiceRepository.GetInvoice(invoice.Id);
@@ -372,11 +393,11 @@ public class MoneroRpcListener : EventHostedServiceBase
         }.Set(invoice, handler, details);
 
 
-        //check if this tx exists as a payment to this invoice already
+        // check if this tx exists as a payment to this invoice already
         var alreadyExistingPaymentThatMatches = GetAllMoneroLikePayments(invoice, cryptoCode)
             .SingleOrDefault(c => c.Id == paymentData.Id && c.PaymentMethodId == pmi);
 
-        //if it doesnt, add it and assign a new monerolike address to the system if a balance is still due
+        // if it doesn't, add it and assign a new monerolike address to the system if a balance is still due
         if (alreadyExistingPaymentThatMatches == null)
         {
             var payment = await _paymentService.AddPayment(paymentData, [txId]);
@@ -387,7 +408,7 @@ public class MoneroRpcListener : EventHostedServiceBase
         }
         else
         {
-            //else update it with the new data
+            // else update it with the new data
             alreadyExistingPaymentThatMatches.Status = status;
             alreadyExistingPaymentThatMatches.Details = JToken.FromObject(details, handler.Serializer);
             paymentsToUpdate.Add((alreadyExistingPaymentThatMatches, invoice));

@@ -27,6 +27,7 @@ public interface IMoneroLwsProvider : IMoneroSummaryProvider
     ImmutableDictionary<string, MoneroRpcConnection> DaemonRpcClients { get; }
     Task UpsertSubaddress(string address, string viewKey, uint major, uint minorFrom, uint minorTo);
     Task<MoneroLwsGetAddressTxsResponse> GetAddressTxs(string address, string viewKey);
+    Task<MoneroLwsGetSubaddrsResponse> GetSubaddrs(string address, string viewKey);
 }
 
 public class MoneroLwsProvider : IMoneroLwsProvider
@@ -81,6 +82,11 @@ public class MoneroLwsProvider : IMoneroLwsProvider
     public Task<MoneroLwsGetAddressTxsResponse> GetAddressTxs(string address, string viewKey)
     {
         return _lws.GetAddressTxs(address, viewKey);
+    }
+
+    public Task<MoneroLwsGetSubaddrsResponse> GetSubaddrs(string address, string viewKey)
+    {
+        return _lws.GetSubaddrs(address, viewKey);
     }
 
     public async Task AddPaymentWebhook(string primaryAddress, CancellationToken ct = default)

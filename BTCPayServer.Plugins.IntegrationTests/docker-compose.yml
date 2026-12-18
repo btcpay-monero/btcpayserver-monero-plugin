@@ -20,10 +20,14 @@ services:
       PLAYWRIGHT_HEADLESS: "true"
       TESTS_PORT: "14142"
     depends_on:
-      - postgres
-      - xmr_wallet
-      - lws
-      - xmr_cashcow_wallet
+      postgres:
+        condition: service_started
+      xmr_wallet:
+        condition: service_started
+      xmr_cashcow_wallet:
+        condition: service_healthy
+      lws:
+        condition: service_started
     extra_hosts:
       - "tests:127.0.0.1"
     volumes:
@@ -177,6 +181,11 @@ services:
     depends_on:
       - node_1
       - node_2
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -sf http://localhost:18092/json_rpc -d '{\"jsonrpc\":\"2.0\",\"id\":\"0\",\"method\":\"get_version\"}' -H 'Content-Type: application/json' || exit 1" ]
+      interval: 2s
+      timeout: 3s
+      retries: 30
 
   postgres:
     image: postgres:19.0

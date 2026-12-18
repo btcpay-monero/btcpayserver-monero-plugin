@@ -100,33 +100,36 @@ public sealed class MoneroLwsZmqListener(
 
         _lastIndex[topic] = index;
 
-        switch (topic)
+        if (topic == "json-full-payment_hook")
         {
-            case "json-full-payment_hook":
-                var tx = ev.GetProperty("tx_info");
-                if (!tx.TryGetProperty("recipient", out var rec))
-                {
-                    logger.LogWarning("payment_hook without recipient: {Msg}", msg);
-                    break;
-                }
+            var tx = ev.GetProperty("tx_info");
+            if (!tx.TryGetProperty("recipient", out var rec))
+            {
+                logger.LogWarning("payment_hook without recipient: {Msg}", msg);
+                return;
+            }
 
-                var pay = new MoneroLwsPaymentEvent
-                {
-                    TransactionHash = tx.GetProperty("tx_hash").GetString(),
-                    OutputIndex = tx.GetProperty("index").GetUInt32(),
-                    Amount = tx.GetProperty("amount").GetInt64(),
-                    SubaccountIndex = rec.GetProperty("maj_i").GetUInt32(),
-                    SubaddressIndex = rec.GetProperty("min_i").GetUInt32(),
-                    Confirmations = ev.GetProperty("confirmations").GetInt32(),
-                    BlockHeight = tx.TryGetProperty("block", out var b) ? b.GetUInt64() : 0,
-                };
-                logger.LogDebug("payment_hook {Event}", pay);
-                events.Publish(pay);
-                break;
+            var pay = new MoneroLwsPaymentEvent
+            {
+                TransactionHash = tx.GetProperty("tx_hash").GetString(),
+                OutputIndex = tx.GetProperty("index").GetUInt32(),
+                Amount = tx.GetProperty("amount").GetInt64(),
+                SubaccountIndex = rec.GetProperty("maj_i").GetUInt32(),
+                SubaddressIndex = rec.GetProperty("min_i").GetUInt32(),
+                Confirmations = ev.GetProperty("confirmations").GetInt32(),
+                BlockHeight = tx.TryGetProperty("block", out var b) ? b.GetUInt64() : 0
+            };
 
-            case "json-minimal-scanned": // replaces block-notify
-                events.Publish(new MoneroEvent { CryptoCode = "XMR", BlockHash = ev.GetProperty("id").GetString(), });
-                break;
+            logger.LogDebug("payment_hook {Event}", pay);
+            events.Publish(pay);
+        }
+        else if (topic == "json-minimal-scanned") // replaces block-notify
+        {
+            events.Publish(new MoneroEvent
+            {
+                CryptoCode = "XMR",
+                BlockHash = ev.GetProperty("id").GetString(),
+            });
         }
     }
 }
