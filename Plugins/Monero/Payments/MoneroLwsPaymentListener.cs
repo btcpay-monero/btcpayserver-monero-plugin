@@ -91,6 +91,10 @@ public class MoneroLwsPaymentListener : EventHostedServiceBase
             case MoneroLwsPaymentEvent p when _lws.IsAvailable(p.CryptoCode):
                 await OnPaymentHook(p);
                 break;
+
+            default:
+                _logger.LogDebug("Ignoring unhandled event: {Event}", evt);
+                break;
         }
     }
 

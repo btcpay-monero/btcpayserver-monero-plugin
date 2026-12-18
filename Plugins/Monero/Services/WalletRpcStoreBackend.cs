@@ -32,8 +32,6 @@ public class WalletRpcStoreBackend : IMoneroStoreBackend
         _logger = logger;
     }
 
-    public bool SupportsAccountCreation => true;
-
     public MoneroSummary GetSummary(string cryptoCode) =>
         _rpc.Summaries.TryGetValue(cryptoCode, out var summary) ? summary : null;
 

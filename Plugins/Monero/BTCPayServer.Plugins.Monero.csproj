@@ -26,7 +26,8 @@
   <ItemDefinitionGroup>
     <ProjectReference>
       <Properties>StaticWebAssetsEnabled=false</Properties>
-<!--      <Private>false</Private>-->
+      <!--   Comment out to generate migration   -->
+      <Private>false</Private>
       <ExcludeAssets>runtime;native;build;buildTransitive;contentFiles</ExcludeAssets>
     </ProjectReference>
   </ItemDefinitionGroup>
@@ -41,7 +42,7 @@
   <ItemGroup>
     <PackageReference Include="DotNet.ReproducibleBuilds" Version="2.0.5" PrivateAssets="All" />
     <PackageReference Include="Microsoft.SourceLink.GitHub" Version="10.0.400" PrivateAssets="All" />
-    <PackageReference Include="MoneroLwsNet" Version="1.0.0-rc.2" />
+    <PackageReference Include="MoneroLwsNet" Version="1.0.0" />
     <PackageReference Include="MoneroNet" Version="1.1.1" />
     <PackageReference Include="NetMQ" Version="4.0.4.5" />
   </ItemGroup>

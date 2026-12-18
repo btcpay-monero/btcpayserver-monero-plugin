@@ -130,7 +130,6 @@ public class MoneroLikeStoreController : Controller
                 ? null
                 : new SelectList(accounts, nameof(SelectListItem.Value),
                     nameof(SelectListItem.Text)),
-            SupportsAccountCreation = _backend.SupportsAccountCreation,
             SupportsWalletCreation = _backend.GetWalletCreationBlocker(cryptoCode) is null,
             SettlementConfirmationThresholdChoice = settlementThresholdChoice,
             CustomSettlementConfirmationThreshold =
@@ -184,11 +183,6 @@ public class MoneroLikeStoreController : Controller
 
         if (command == "add-account")
         {
-            if (!_backend.SupportsAccountCreation)
-            {
-                return BadRequest();
-            }
-
             try
             {
                 viewModel.AccountIndex = await _backend.CreateAccount(cryptoCode, viewModel.NewAccountLabel);
@@ -300,7 +294,6 @@ public class MoneroLikeStoreController : Controller
         public bool Enabled { get; set; }
 
         public IEnumerable<SelectListItem> Accounts { get; set; }
-        public bool SupportsAccountCreation { get; set; }
         public bool SupportsWalletCreation { get; set; }
         public bool WalletFileFound { get; set; }
         [Display(Name = "Primary Public Address")]
