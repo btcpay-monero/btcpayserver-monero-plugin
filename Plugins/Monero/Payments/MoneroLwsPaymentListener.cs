@@ -221,7 +221,15 @@ public class MoneroLwsPaymentListener : EventHostedServiceBase
     {
         var network = _networkProvider.GetNetwork(CryptoCode);
         var handler = (MoneroLikePaymentMethodHandler)_handlers[_pmi];
-        var promptDetails = handler.ParsePaymentPromptDetails(invoice.GetPaymentPrompt(_pmi).Details);
+        var prompt = invoice.GetPaymentPrompt(_pmi);
+        if (prompt?.Details is null)
+        {
+            _logger.LogWarning("No activated {PaymentMethodId} prompt on invoice {InvoiceId}, skipping tx {TxId}",
+                _pmi, invoice.Id, txId);
+            return;
+        }
+
+        var promptDetails = handler.ParsePaymentPromptDetails(prompt.Details);
         var id = $"{txId}#{subaccountIndex}#{subaddressIndex}";
 
         // pin the prompt to the address that actually received the payment (see RPC PR #109)
@@ -234,8 +242,7 @@ public class MoneroLwsPaymentListener : EventHostedServiceBase
         var address = _deriver.Derive(wallet.PrimaryAddress, wallet.PrivateViewKey,
             subaccountIndex, subaddressIndex);
 
-        var prompt = invoice.GetPaymentPrompt(_pmi);
-        if (prompt != null && prompt.Destination != address)
+        if (prompt.Destination != address)
         {
             prompt.Destination = address;
             await _invoiceRepository.UpdatePrompt(invoice.Id, prompt, [address]);

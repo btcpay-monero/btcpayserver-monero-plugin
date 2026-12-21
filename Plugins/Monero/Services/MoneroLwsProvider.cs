@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 using System.Net.Http;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -21,9 +24,8 @@ namespace BTCPayServer.Plugins.Monero.Services;
 public interface IMoneroLwsProvider : IMoneroSummaryProvider
 {
     Task<MoneroLwsLoginResponse> Login(string address, string viewKey);
-    Task AddPaymentWebhook(string primaryAddress, CancellationToken ct);
     Task<MoneroLwsImportWalletResponse> ImportWalletRequest(string address, string viewKey, long fromHeight);
-    Task<MoneroSummary> UpdateSummary(string cryptoCode, string address = null, string viewKey = null);
+    Task<MoneroSummary> UpdateSummary(string cryptoCode, string address, string viewKey);
     ImmutableDictionary<string, MoneroRpcConnection> DaemonRpcClients { get; }
     Task UpsertSubaddress(string address, string viewKey, uint major, uint minorFrom, uint minorTo);
     Task<MoneroLwsGetAddressTxsResponse> GetAddressTxs(string address, string viewKey);
@@ -89,57 +91,53 @@ public class MoneroLwsProvider : IMoneroLwsProvider
         return _lws.GetSubaddrs(address, viewKey);
     }
 
-    public async Task AddPaymentWebhook(string primaryAddress, CancellationToken ct = default)
+    public async Task EnsurePaymentWebhook(string primaryAddress, CancellationToken ct)
     {
         if (_item.LwsAdminUri is null)
         {
-            _logger.LogWarning("LWS admin URI not configured, payment webhook not registered");
             return;
         }
 
-        var sanitizedAddress = LogSanitizer.Sanitize(primaryAddress);
+        // Per-address token, so we can recognize our webhook in webhook_list
+        var token = $"btcpay-xmr:{primaryAddress}";
 
-        try
+        using var list = await PostAdmin("webhook_list", new { }, ct);
+        var exists = list.RootElement.TryGetProperty("webhooks", out var hooks) &&
+                     hooks.EnumerateArray()
+                         .SelectMany(h => h.GetProperty("value").EnumerateArray())
+                         .Any(v => v.GetProperty("token").GetString() == token);
+        if (exists)
         {
-            var http = _httpClientFactory.CreateClient("XMR-lws-admin");
-
-            await PostAdmin(http, "webhook_delete",
-                new { @params = new { addresses = new[] { primaryAddress } } }, sanitizedAddress, ct);
-
-            await PostAdmin(http, "webhook_add",
-                new
-                {
-                    @params = new
-                    {
-                        type = "tx-confirmation",
-                        url = "zmq",
-                        address = primaryAddress,
-                        token = "btcpay-xmr",
-                        confirmations = 0
-                    }
-                }, sanitizedAddress, ct);
+            return;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+
+        using var added = await PostAdmin("webhook_add", new
         {
-            _logger.LogError(ex, "Failed to register LWS payment webhook for {Address}", sanitizedAddress);
-        }
+            type = "tx-confirmation",
+            url = "zmq",
+            address = primaryAddress,
+            token,
+            confirmations = 0
+        }, ct);
+        _logger.LogInformation("Registered LWS payment webhook for {Address}",
+            LogSanitizer.Sanitize(primaryAddress));
     }
 
-    private async Task PostAdmin(HttpClient http, string method, object body, string sanitizedAddress,
-        CancellationToken ct)
+    private async Task<JsonDocument> PostAdmin(string method, object parameters, CancellationToken ct)
     {
-        var endpoint = new Uri(_item.LwsAdminUri, method);
-        using var resp = await http.PostAsJsonAsync(endpoint, body, ct);
-        var text = LogSanitizer.Sanitize(await resp.Content.ReadAsStringAsync(ct));
-
-        if (!resp.IsSuccessStatusCode)
+        var body = new Dictionary<string, object> { ["params"] = parameters };
+        if (!string.IsNullOrEmpty(_item.LwsAdminKey))
         {
-            _logger.LogError("{Method} failed for {Address}: {Status} {Body}",
-                method, sanitizedAddress, (int)resp.StatusCode, text);
-            return;
+            body["auth"] = _item.LwsAdminKey;
         }
 
-        _logger.LogInformation("{Method} succeeded for {Address}: {Response}", method, sanitizedAddress, text);
+        var http = _httpClientFactory.CreateClient("XMR-lws-admin");
+        using var resp = await http.PostAsJsonAsync(new Uri(_item.LwsAdminUri, method), body, ct);
+        var text = await resp.Content.ReadAsStringAsync(ct);
+        return !resp.IsSuccessStatusCode
+            ? throw new HttpRequestException(
+                $"{method} failed: {(int)resp.StatusCode} {LogSanitizer.Sanitize(text)}")
+            : JsonDocument.Parse(text);
     }
 
     public bool IsAvailable(string cryptoCode)
@@ -224,7 +222,14 @@ public class MoneroLwsProvider : IMoneroLwsProvider
         _logger.LogInformation("Successful LWS login for {Address}: newAccount={New}, startHeight={Height}",
             LogSanitizer.Sanitize(address), response.NewAddress, response.StartHeight);
 
-        await AddPaymentWebhook(address);
+        try
+        {
+            await EnsurePaymentWebhook(address, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Webhook registration failed, the updater will retry");
+        }
 
         return response;
     }

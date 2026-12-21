@@ -38,8 +38,21 @@ public class MoneroPluginRpcIntegrationTest(ITestOutputHelper helper) : MoneroRp
         await s.Page.Locator("a.nav-link[href*='monerolike/XMR']").ClickAsync();
 
         // Create a new account label
-        await s.Page.FillAsync("#NewAccountLabel", "test-account");
+        const string accountLabel = "test-account";
+        await s.Page.FillAsync("#NewAccountLabel", accountLabel);
         await s.Page.ClickAsync("button[name='command'][value='add-account']");
+
+        // Verify account label was persisted
+        var dbFactory = s.Server.PayTester.GetService<IDbContextFactory<MoneroDbContext>>();
+        await using var db = await dbFactory.CreateDbContextAsync(TestContext.Current.CancellationToken);
+
+        var accountLabelRecord = await db.Set<MoneroAccountLabel>()
+            .AsNoTracking()
+            .SingleAsync(
+                x => x.StoreId == MoneroStoreWallet.DefaultKey && x.Label == accountLabel,
+                TestContext.Current.CancellationToken);
+
+        Assert.True(accountLabelRecord.AccountIndex > 0);
 
         // Select primary Account Index
         await s.Page.Locator("a.nav-link[href*='monerolike/XMR']").ClickAsync();
@@ -75,8 +88,8 @@ public class MoneroPluginRpcIntegrationTest(ITestOutputHelper helper) : MoneroRp
         await s.StartAsync();
 
         var invoiceId = await SetupStoreWithXmrAndCreateInvoice(s, amount: "4.20",
-            "4A4DAtyN2dK8XrYvCDpsoxguBZiPCMM2HJiqUDgSULG2gSHFYNAdsnyDecYzuCa9mEEZBFapRnAhcMW5vikPQzRD4656zdz",
-            "69b71e86fe69fb44cadd31c18afa54b61c5353dda2b086b73ec8ee2452f6320d");
+            "44v7uYLw5BJRGckGD1BDoahExKmktpfnpWXJuPoqw3Gj3D8uvjtEN2UK9ApBTRm7nyRfZvPur8qnKLzYvMFWFtB4LCth5zp",
+            "354ee039f503016c7500ea6780d0e293764f9e30978eac77869d3e6d18f6b3aa");
 
         // Pay half of the invoice
         (decimal halfOfTheOriginalPay, string originalAddress) = await PayInvoice(s.Page, divisor: 2);
@@ -248,6 +261,40 @@ public class MoneroPluginRpcIntegrationTest(ITestOutputHelper helper) : MoneroRp
         ]);
 
         return (piconero / 1_000_000_000_000m, address!);
+    }
+
+    [Fact]
+    public async Task ShouldMigrateAccountLabelsOnStartUp()
+    {
+        const string primaryAddress =
+            "43S43rG2jJc7Dj1Pywjcu1Vq78xnETacP9tyLCdKKn2WD1vuzjVSGAUTK4ygNgkKqvQ9R9DCqB8NhPdJdrpv7UN642rgRua";
+        const string privateViewKey =
+            "1884e6e3c7f31d69cb9dd73d0e69656499dd8a12a152f70c59b561fe6b0fd702";
+        const string firstLabel = "first-account";
+        const string secondLabel = "second-account";
+
+        await IntegrationTestUtils.CreateTestXmrWalletFilesViaRpc(
+            primaryAddress, privateViewKey, "");
+
+        var accountIndices = await IntegrationTestUtils.CreateTestXmrWalletAccountLabelsViaRpc(
+            firstLabel, secondLabel);
+
+        await IntegrationTestUtils.CloseTestXmrWalletFilesViaRpc();
+
+        await using var s = CreatePlaywrightTester();
+        await s.StartAsync();
+
+        var dbFactory = s.Server.PayTester.GetService<IDbContextFactory<MoneroDbContext>>();
+        await using var db = await dbFactory.CreateDbContextAsync(TestContext.Current.CancellationToken);
+
+        var labels = await db.Set<MoneroAccountLabel>()
+            .AsNoTracking()
+            .Where(x => x.StoreId == MoneroStoreWallet.DefaultKey)
+            .ToDictionaryAsync(x => x.AccountIndex, x => x.Label,
+                TestContext.Current.CancellationToken);
+
+        Assert.Equal(firstLabel, labels[accountIndices.First]);
+        Assert.Equal(secondLabel, labels[accountIndices.Second]);
     }
 
     [Fact]

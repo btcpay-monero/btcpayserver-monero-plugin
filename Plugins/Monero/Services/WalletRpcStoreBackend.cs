@@ -62,8 +62,21 @@ public class WalletRpcStoreBackend : IMoneroStoreBackend
     public async Task<long> CreateAccount(string cryptoCode, string label)
     {
         var account = await _rpc.WalletRpcClients[cryptoCode]
-            .SendCommandAsync<CreateAccountRequest, CreateAccountResponse>("create_account",
+            .SendCommandAsync<CreateAccountRequest, CreateAccountResponse>(
+                "create_account",
                 new CreateAccountRequest { Label = label });
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+
+        db.Set<MoneroAccountLabel>().Add(new MoneroAccountLabel
+        {
+            StoreId = MoneroStoreWallet.DefaultKey,
+            AccountIndex = account.AccountIndex,
+            Label = label
+        });
+
+        await db.SaveChangesAsync();
+
         return account.AccountIndex;
     }
 

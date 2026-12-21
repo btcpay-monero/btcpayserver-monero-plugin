@@ -168,6 +168,9 @@ public class MoneroPlugin : BaseBTCPayServerPlugin
             var lwsAdminUri =
                 configuration.GetOrDefault<Uri>(
                     $"{moneroLikeSpecificBtcPayNetwork.CryptoCode}_lws_admin_uri", null);
+            var lwsAdminKey =
+                configuration.GetOrDefault<string>(
+                    $"{moneroLikeSpecificBtcPayNetwork.CryptoCode}_lws_admin_key", null);
             var lwsUsername =
                 configuration.GetOrDefault<string>(
                     $"{moneroLikeSpecificBtcPayNetwork.CryptoCode}_lws_username", null);
@@ -177,7 +180,7 @@ public class MoneroPlugin : BaseBTCPayServerPlugin
 
             var isLwsBackend = backend == MoneroBackend.LwsServer;
             if (isLwsBackend
-                    ? lwsUri is null || lwsZmqUri is null || lwsAdminUri is null
+                    ? lwsUri is null || lwsZmqUri is null || lwsAdminUri is null || lwsAdminKey is null
                     : daemonUri is null || walletDaemonUri is null)
             {
                 var logger = serviceProvider.GetRequiredService<ILogger<MoneroPlugin>>();
@@ -198,6 +201,11 @@ public class MoneroPlugin : BaseBTCPayServerPlugin
                     if (lwsAdminUri is null)
                     {
                         logger.LogWarning("BTCPAY_{CryptoCode}_LWS_ADMIN_URI is not configured", cryptoCode);
+                    }
+
+                    if (lwsAdminKey is null)
+                    {
+                        logger.LogWarning("BTCPAY_{CryptoCode}_LWS_ADMIN_KEY is not configured", cryptoCode);
                     }
 
                     if (lwsUsername is null)
@@ -238,6 +246,7 @@ public class MoneroPlugin : BaseBTCPayServerPlugin
                         LwsUri = lwsUri,
                         LwsZmqUri = lwsZmqUri,
                         LwsAdminUri = lwsAdminUri,
+                        LwsAdminKey = lwsAdminKey,
                         LwsUsername = lwsUsername,
                         LwsPassword = lwsPassword
                     });
