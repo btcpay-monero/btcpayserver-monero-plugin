@@ -144,7 +144,7 @@ services:
       "--zmq-pub=tcp://0.0.0.0:5556",
       "--access-control-origin=*",
       "--confirm-external-bind",
-      "--max-subaddresses=200",
+      "--max-subaddresses=10000",
       "--auto-accept-creation",
       "--disable-admin-auth",
       "--regtest"
