@@ -187,8 +187,9 @@ public class MoneroLikeStoreController : Controller
             {
                 viewModel.AccountIndex = await _backend.CreateAccount(cryptoCode, viewModel.NewAccountLabel);
             }
-            catch (Exception)
+            catch (Exception exception)
             {
+                _logger.LogError(exception, "Failed to create account for {CryptoCode}", LogSanitizer.Sanitize(cryptoCode));
                 ModelState.AddModelError(nameof(viewModel.AccountIndex),
                     StringLocalizer["Could not create a new account."]);
             }

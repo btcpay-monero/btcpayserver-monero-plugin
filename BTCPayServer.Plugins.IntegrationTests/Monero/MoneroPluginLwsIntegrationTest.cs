@@ -7,6 +7,7 @@ using BTCPayServer.Services.Rates;
 using BTCPayServer.Tests;
 using BTCPayServer.Tests.Mocks;
 
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Playwright;
 
@@ -19,6 +20,8 @@ namespace BTCPayServer.Plugins.IntegrationTests.Monero;
 [Collection("Mining")]
 public class MoneroPluginLwsIntegrationTest(ITestOutputHelper helper) : MoneroLwsIntegrationTestBase(helper)
 {
+    private const string XmrNavLink = "a.nav-link[href*='monerolike/XMR']";
+
     [Fact]
     public async Task ShouldSettleInvoiceAfterPartialThenFullPayment()
     {
@@ -33,7 +36,7 @@ public class MoneroPluginLwsIntegrationTest(ITestOutputHelper helper) : MoneroLw
         await PayInvoice(s.Page, divisor: 2);
 
         await s.Page.GoBackAsync();
-        await s.Page.Locator("a.nav-link[href*='monerolike/XMR']").ClickAsync();
+        await CreateAndSelectAccount(s, "test-account");
 
         // Mine some blocks to verify
         await MiningFixture.MineToHeightOffset(18);
@@ -64,7 +67,7 @@ public class MoneroPluginLwsIntegrationTest(ITestOutputHelper helper) : MoneroLw
         (decimal halfOfTheOriginalPay, string originalAddress) = await PayInvoice(s.Page, divisor: 2);
 
         await s.Page.GoBackAsync();
-        await s.Page.Locator("a.nav-link[href*='monerolike/XMR']").ClickAsync();
+        await CreateAndSelectAccount(s, "test-account");
 
         // Mine some blocks to verify
         await MiningFixture.MineToHeightOffset(27);
@@ -93,37 +96,51 @@ public class MoneroPluginLwsIntegrationTest(ITestOutputHelper helper) : MoneroLw
         Assert.Equal(originalAddress, destinations[1]);
     }
 
-    private static async Task<(decimal AmountPaid, string Address)> PayInvoice(
-        IPage page,
-        int divisor = 1,
-        decimal? amountDueXmr = null,
-        string? address = null)
+    [Fact]
+    public async Task ShouldUseSelectedAccountForNewInvoices()
     {
-        address ??= await page.Locator("#Address_XMR-CHAIN [data-text]")
-            .GetAttributeAsync("data-text");
+        await using var s = CreatePlaywrightTester();
+        await s.StartAsync();
 
-        if (amountDueXmr is null)
+        // Invoice 1 is created while account 0 is selected
+        await SetupStoreWithXmrAndCreateInvoice(s, amount: "1.00",
+            "43S43rG2jJc7Dj1Pywjcu1Vq78xnETacP9tyLCdKKn2WD1vuzjVSGAUTK4ygNgkKqvQ9R9DCqB8NhPdJdrpv7UN642rgRua",
+            "1884e6e3c7f31d69cb9dd73d0e69656499dd8a12a152f70c59b561fe6b0fd702");
+        var firstAddress = await GetInvoiceAddress(s.Page);
+
+        // Back to the store page, the invoice page has no store navigation
+        await s.Page.GoBackAsync();
+
+        // Create account "test-account" and select it
+        var accountIndex = int.Parse(await CreateAndSelectAccount(s, "test-account"));
+        Assert.True(accountIndex > 0);
+
+        // Invoice 2 must be derived on the new major
+        await CreateInvoice(s, "4.20");
+        var secondAddress = await GetInvoiceAddress(s.Page);
+        Assert.NotEqual(firstAddress, secondAddress);
+
+        // One counter row per major used, each advanced past 0
+        var dbFactory = s.Server.PayTester.GetService<IDbContextFactory<MoneroDbContext>>();
+        await using (var db = await dbFactory.CreateDbContextAsync(TestContext.Current.CancellationToken))
         {
-            var raw = await page.Locator("#PaymentDetails-AmountDue dd.clipboard-button")
-                .GetAttributeAsync("data-clipboard");
-            amountDueXmr = decimal.Parse(raw!, CultureInfo.InvariantCulture);
+            var rows = await db.Set<MoneroSubaddressCounter>()
+                .ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
+            var dump = string.Join(", ", rows.Select(r => $"{r.StoreId}/{r.Major}={r.LastMinor}"));
+
+            // Invoice 1 used account 0 (minor 1, since (0,0) is the primary address)
+            Assert.True(rows.Any(r => r.Major == 0 && r.LastMinor >= 1), $"no use of major 0: [{dump}]");
+
+            // Invoice 2 used the selected account, and nothing else
+            Assert.True(rows.Any(r => r.Major == accountIndex), $"no use of major {accountIndex}: [{dump}]");
+            Assert.Equal(2, rows.Count);
         }
 
-        var piconero = (long)(amountDueXmr.Value * 1_000_000_000_000m / divisor);
-
-        await GetCashCowWalletRpc().TransferAsync([
-            new TransferDestination { Address = address!, Amount = piconero }
-        ]);
-
-        return (piconero / 1_000_000_000_000m, address!);
-    }
-
-    private static async Task AssertFullyPaidReceipt(IPage page, string expectedFiatAmount)
-    {
-        await page.Locator("#ReceiptLink").ClickAsync();
-        var amountPaidSection = page.Locator("#InvoiceSummary .d-flex.flex-column",
-            new PageLocatorOptions { HasText = "Amount Paid" });
-        await Assertions.Expect(amountPaidSection.Locator("dt.fs-2")).ToHaveTextAsync(expectedFiatAmount);
+        // Paying invoice 2 proves LWS scans the range registered for the new major
+        await PayInvoice(s.Page);
+        await MiningFixture.MineToHeightOffset(17);
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        await AssertFullyPaidReceipt(s.Page, "$4.20");
     }
 
     [Fact]
@@ -138,7 +155,7 @@ public class MoneroPluginLwsIntegrationTest(ITestOutputHelper helper) : MoneroLw
         await s.RegisterNewUser(true);
         await s.CreateNewStore();
 
-        await s.Page.Locator("a.nav-link[href*='monerolike/XMR']").ClickAsync();
+        await s.Page.Locator(XmrNavLink).ClickAsync();
 
         var walletNotAvailable = await s.Page
             .Locator("li.list-group-item:text('Wallet available: False')")
@@ -153,7 +170,7 @@ public class MoneroPluginLwsIntegrationTest(ITestOutputHelper helper) : MoneroLw
             .Single();
         await loadUp.StartAsync(CancellationToken.None);
 
-        await s.Page.Locator("a.nav-link[href*='monerolike/XMR']").ClickAsync();
+        await s.Page.Locator(XmrNavLink).ClickAsync();
 
         var walletAvailable = await s.Page
             .Locator("li.list-group-item:text('Wallet available: True')")
@@ -170,13 +187,11 @@ public class MoneroPluginLwsIntegrationTest(ITestOutputHelper helper) : MoneroLw
 
         await s.RegisterNewUser(true);
         await s.CreateNewStore();
-        await s.Page.Locator("a.nav-link[href*='monerolike/XMR']").ClickAsync();
-        await s.Page.Locator("input#PrimaryAddress")
-            .FillAsync("wrongprimaryaddress78xnETacP9tyLCdKKn2WD1vuzjVSGAUTK4ygNgkKqvQ9R9DCqB8NhPdJdrpv7UN642rgRua");
-        await s.Page.Locator("input#PrivateViewKey")
-            .FillAsync("1884e6e3c7f31d69cb9dd73d0e69656499dd8a12a152f70c59b561fe6b0fd702");
-        await s.Page.Locator("input#RestoreHeight").FillAsync("0");
-        await s.Page.ClickAsync("button[name='command'][value='set-wallet-details']");
+        await s.Page.Locator(XmrNavLink).ClickAsync();
+        await SubmitWalletDetails(s,
+            "wrongprimaryaddress78xnETacP9tyLCdKKn2WD1vuzjVSGAUTK4ygNgkKqvQ9R9DCqB8NhPdJdrpv7UN642rgRua",
+            "1884e6e3c7f31d69cb9dd73d0e69656499dd8a12a152f70c59b561fe6b0fd702");
+
         var errorText = await s.Page
             .Locator("div.validation-summary-errors li")
             .InnerTextAsync();
@@ -192,18 +207,24 @@ public class MoneroPluginLwsIntegrationTest(ITestOutputHelper helper) : MoneroLw
 
         await s.RegisterNewUser(true);
         await s.CreateNewStore();
-        await s.Page.Locator("a.nav-link[href*='monerolike/XMR']").ClickAsync();
-        await s.Page.Locator("input#PrimaryAddress")
-            .FillAsync("43S43rG2jJc7Dj1Pywjcu1Vq78xnETacP9tyLCdKKn2WD1vuzjVSGAUTK4ygNgkKqvQ9R9DCqB8NhPdJdrpv7UN642rgRua");
-        await s.Page.Locator("input#PrivateViewKey")
-            .FillAsync("wrongKey8e8c1979b4c7dae13dc149fd95cd7ff2883becffe160c21f9e02c821c08");
-        await s.Page.Locator("input#RestoreHeight").FillAsync("0");
-        await s.Page.ClickAsync("button[name='command'][value='set-wallet-details']");
+        await s.Page.Locator(XmrNavLink).ClickAsync();
+        await SubmitWalletDetails(s,
+            "43S43rG2jJc7Dj1Pywjcu1Vq78xnETacP9tyLCdKKn2WD1vuzjVSGAUTK4ygNgkKqvQ9R9DCqB8NhPdJdrpv7UN642rgRua",
+            "wrongKey8e8c1979b4c7dae13dc149fd95cd7ff2883becffe160c21f9e02c821c08");
+
         var errorText = await s.Page
             .Locator("div.validation-summary-errors li")
             .InnerTextAsync();
 
         Assert.Equal("Could not generate view wallet from keys: Invalid private view key format", errorText);
+    }
+
+    private static async Task SubmitWalletDetails(PlaywrightTester s, string primaryAddress, string privateViewKey)
+    {
+        await s.Page.Locator("input#PrimaryAddress").FillAsync(primaryAddress);
+        await s.Page.Locator("input#PrivateViewKey").FillAsync(privateViewKey);
+        await s.Page.Locator("input#RestoreHeight").FillAsync("0");
+        await s.Page.ClickAsync("button[name='command'][value='set-wallet-details']");
     }
 
     private static async Task<string> SetupStoreWithXmrAndCreateInvoice(
@@ -233,11 +254,8 @@ public class MoneroPluginLwsIntegrationTest(ITestOutputHelper helper) : MoneroLw
 
         await s.RegisterNewUser(true);
         await s.CreateNewStore(preferredExchange: "Kraken");
-        await s.Page.Locator("a.nav-link[href*='monerolike/XMR']").ClickAsync();
-        await s.Page.Locator("input#PrimaryAddress").FillAsync(primaryAddress);
-        await s.Page.Locator("input#PrivateViewKey").FillAsync(privateViewKey);
-        await s.Page.Locator("input#RestoreHeight").FillAsync("0");
-        await s.Page.ClickAsync("button[name='command'][value='set-wallet-details']");
+        await s.Page.Locator(XmrNavLink).ClickAsync();
+        await SubmitWalletDetails(s, primaryAddress, privateViewKey);
         var message = await s.Page
             .GetByText("View-only wallet created. The wallet will soon become available.")
             .InnerTextAsync();
@@ -251,11 +269,16 @@ public class MoneroPluginLwsIntegrationTest(ITestOutputHelper helper) : MoneroLw
         await s.Page.Locator("#page-primary").ClickAsync();
 
         // Enable xmr wallet
-        await s.Page.Locator("a.nav-link[href*='monerolike/XMR']").ClickAsync();
+        await s.Page.Locator(XmrNavLink).ClickAsync();
         await s.Page.CheckAsync("#Enabled");
         await s.Page.SelectOptionAsync("#SettlementConfirmationThresholdChoice", "3");
         await s.Page.ClickAsync("#SaveButton");
 
+        return await CreateInvoice(s, amount);
+    }
+
+    private static async Task<string> CreateInvoice(PlaywrightTester s, string amount)
+    {
         // Generate a new invoice
         await s.Page.Locator("a.nav-link[href*='invoices']").ClickAsync();
         await s.Page.Locator("#page-primary").ClickAsync();
@@ -263,8 +286,8 @@ public class MoneroPluginLwsIntegrationTest(ITestOutputHelper helper) : MoneroLw
         await s.Page.FillAsync("#BuyerEmail", "monero@monero.com");
         await s.Page.Locator("#page-primary").ClickAsync();
 
-        // View the invoice
-        var href = await s.Page.Locator("a[href^='/i/']").GetAttributeAsync("href");
+        // View the invoice (the list is newest first and may hold several invoices)
+        var href = await s.Page.Locator("a[href^='/i/']").First.GetAttributeAsync("href");
         var invoiceId = href?.Split("/i/").Last()!;
         await s.Page.Locator($"a[href='/i/{invoiceId}']").ClickAsync();
         await s.Page.ClickAsync("#DetailsToggle");
@@ -276,5 +299,65 @@ public class MoneroPluginLwsIntegrationTest(ITestOutputHelper helper) : MoneroLw
         Assert.Equal($"${amount}", totalFiat);
 
         return invoiceId;
+    }
+
+    private static async Task<string> CreateAndSelectAccount(PlaywrightTester s, string label)
+    {
+        // Create a new account label
+        await s.Page.Locator(XmrNavLink).ClickAsync();
+        await s.Page.FillAsync("#NewAccountLabel", label);
+        await s.Page.ClickAsync("button[name='command'][value='add-account']");
+
+        // Select the new account
+        await s.Page.Locator(XmrNavLink).ClickAsync();
+        var index = await s.Page.Locator("#AccountIndex option").Last.GetAttributeAsync("value");
+        Assert.NotNull(index);
+        await s.Page.SelectOptionAsync("#AccountIndex", index);
+        await s.Page.ClickAsync("#SaveButton");
+
+        // Verify selected account index
+        await s.Page.Locator(XmrNavLink).ClickAsync();
+        Assert.Equal(index, await s.Page.Locator("#AccountIndex").InputValueAsync());
+        return index;
+    }
+
+    private static async Task<string> GetInvoiceAddress(IPage page)
+    {
+        var address = await page.Locator("#Address_XMR-CHAIN [data-text]")
+            .GetAttributeAsync("data-text");
+        Assert.NotNull(address);
+        return address;
+    }
+
+    private static async Task<(decimal AmountPaid, string Address)> PayInvoice(
+        IPage page,
+        int divisor = 1,
+        decimal? amountDueXmr = null,
+        string? address = null)
+    {
+        address ??= await GetInvoiceAddress(page);
+
+        if (amountDueXmr is null)
+        {
+            var raw = await page.Locator("#PaymentDetails-AmountDue dd.clipboard-button")
+                .GetAttributeAsync("data-clipboard");
+            amountDueXmr = decimal.Parse(raw!, CultureInfo.InvariantCulture);
+        }
+
+        var piconero = (long)(amountDueXmr.Value * 1_000_000_000_000m / divisor);
+
+        await GetCashCowWalletRpc().TransferAsync([
+            new TransferDestination { Address = address, Amount = piconero }
+        ]);
+
+        return (piconero / 1_000_000_000_000m, address);
+    }
+
+    private static async Task AssertFullyPaidReceipt(IPage page, string expectedFiatAmount)
+    {
+        await page.Locator("#ReceiptLink").ClickAsync();
+        var amountPaidSection = page.Locator("#InvoiceSummary .d-flex.flex-column",
+            new PageLocatorOptions { HasText = "Amount Paid" });
+        await Assertions.Expect(amountPaidSection.Locator("dt.fs-2")).ToHaveTextAsync(expectedFiatAmount);
     }
 }

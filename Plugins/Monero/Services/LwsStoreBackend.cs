@@ -12,6 +12,7 @@ namespace BTCPayServer.Plugins.Monero.Services;
 public class LwsStoreBackend : IMoneroStoreBackend
 {
     private const int ViewKeyLength = 64;
+    private const uint InitialMinorRange = 500;
     private const int StandardAddressLength = 95;
     private const string Base58Alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
@@ -24,18 +25,51 @@ public class LwsStoreBackend : IMoneroStoreBackend
         _dbContextFactory = dbContextFactory;
     }
 
-    public bool SupportsAccountCreation => false;
-
     public string GetWalletCreationBlocker(string cryptoCode)
     {
         return null;
     }
 
-    public Task<IReadOnlyList<MoneroAccountInfo>> GetAccounts(string cryptoCode) =>
-        Task.FromResult<IReadOnlyList<MoneroAccountInfo>>(null);
+    public async Task<IReadOnlyList<MoneroAccountInfo>> GetAccounts(string cryptoCode)
+    {
+        await using var db = await _dbContextFactory.CreateDbContextAsync();
+        var wallet = await db.StoreWallets.FindAsync(MoneroStoreWallet.DefaultKey);
+        if (wallet is null)
+        {
+            return null;
+        }
 
-    public Task<long> CreateAccount(string cryptoCode, string label) =>
-        throw new NotSupportedException("The LWS backend does not support accounts.");
+        var res = await _lws.GetSubaddrs(wallet.PrimaryAddress, wallet.PrivateViewKey);
+        var labels = await db.AccountLabels
+            .Where(l => l.StoreId == wallet.StoreId)
+            .ToDictionaryAsync(l => l.AccountIndex, l => l.Label);
+
+        return res.AllSubaddrs
+            .Select(e => e.AccountIndex)
+            .Append(0L)
+            .Distinct()
+            .OrderBy(i => i)
+            .Select(i => new MoneroAccountInfo(i,
+                labels.TryGetValue(i, out var label) ? label : i == 0 ? "Primary" : null))
+            .ToList();
+    }
+
+    public async Task<long> CreateAccount(string cryptoCode, string label)
+    {
+        await using var db = await _dbContextFactory.CreateDbContextAsync();
+        var wallet = await db.StoreWallets.FirstOrDefaultAsync()
+                     ?? throw new InvalidOperationException("No wallet configured.");
+
+        var res = await _lws.GetSubaddrs(wallet.PrimaryAddress, wallet.PrivateViewKey);
+        var next = res.AllSubaddrs.Select(e => e.AccountIndex).Append(0L).Max() + 1;
+
+        // Upsert first: an orphan major with no label is harmless, but a labeled account that LWS never scans is not.
+        await _lws.UpsertSubaddress(wallet.PrimaryAddress, wallet.PrivateViewKey, (uint)next, 0, InitialMinorRange - 1);
+
+        db.AccountLabels.Add(new MoneroAccountLabel { StoreId = wallet.StoreId, AccountIndex = next, Label = label });
+        await db.SaveChangesAsync();
+        return next;
+    }
 
     public async Task SetupWallet(string cryptoCode, string primaryAddress, string privateViewKey, uint restoreHeight)
     {

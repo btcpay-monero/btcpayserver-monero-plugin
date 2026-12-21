@@ -22,6 +22,24 @@ namespace BTCPayServer.Plugins.Monero.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("BTCPayServer.Plugins.Monero.Data.MoneroAccountLabel", b =>
+                {
+                    b.Property<string>("StoreId")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<long>("AccountIndex")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Label")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("StoreId", "AccountIndex");
+
+                    b.ToTable("AccountLabels", "MoneroPlugin");
+                });
+
             modelBuilder.Entity("BTCPayServer.Plugins.Monero.Data.MoneroStoreWallet", b =>
                 {
                     b.Property<string>("StoreId")
@@ -58,6 +76,15 @@ namespace BTCPayServer.Plugins.Monero.Data.Migrations
                     b.HasKey("StoreId", "Major");
 
                     b.ToTable("MoneroSubaddressCounter", "MoneroPlugin");
+                });
+
+            modelBuilder.Entity("BTCPayServer.Plugins.Monero.Data.MoneroAccountLabel", b =>
+                {
+                    b.HasOne("BTCPayServer.Plugins.Monero.Data.MoneroStoreWallet", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 #pragma warning restore 612, 618
         }

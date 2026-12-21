@@ -101,27 +101,45 @@ public class MoneroLwsProvider : IMoneroLwsProvider
 
         try
         {
-            var body = new { @params = new { type = "tx-confirmation", url = "zmq", address = primaryAddress, token = "btcpay-xmr", confirmations = 0 } };
             var http = _httpClientFactory.CreateClient("XMR-lws-admin");
-            var endpoint = new Uri(_item.LwsAdminUri, "webhook_add");
-            using var resp = await http.PostAsJsonAsync(endpoint, body, ct);
-            var text = await resp.Content.ReadAsStringAsync(ct);
-            var sanitizedText = LogSanitizer.Sanitize(text);
 
-            if (!resp.IsSuccessStatusCode)
-            {
-                _logger.LogError("webhook_add failed for {Address}: {Status} {Body}",
-                    sanitizedAddress, (int)resp.StatusCode, sanitizedText);
-                return;
-            }
+            await PostAdmin(http, "webhook_delete",
+                new { @params = new { addresses = new[] { primaryAddress } } }, sanitizedAddress, ct);
 
-            _logger.LogInformation("Registered LWS payment webhook for {Address}: {Response}",
-                sanitizedAddress, sanitizedText);
+            await PostAdmin(http, "webhook_add",
+                new
+                {
+                    @params = new
+                    {
+                        type = "tx-confirmation",
+                        url = "zmq",
+                        address = primaryAddress,
+                        token = "btcpay-xmr",
+                        confirmations = 0
+                    }
+                }, sanitizedAddress, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Failed to register LWS payment webhook for {Address}", sanitizedAddress);
         }
+    }
+
+    private async Task PostAdmin(HttpClient http, string method, object body, string sanitizedAddress,
+        CancellationToken ct)
+    {
+        var endpoint = new Uri(_item.LwsAdminUri, method);
+        using var resp = await http.PostAsJsonAsync(endpoint, body, ct);
+        var text = LogSanitizer.Sanitize(await resp.Content.ReadAsStringAsync(ct));
+
+        if (!resp.IsSuccessStatusCode)
+        {
+            _logger.LogError("{Method} failed for {Address}: {Status} {Body}",
+                method, sanitizedAddress, (int)resp.StatusCode, text);
+            return;
+        }
+
+        _logger.LogInformation("{Method} succeeded for {Address}: {Response}", method, sanitizedAddress, text);
     }
 
     public bool IsAvailable(string cryptoCode)
