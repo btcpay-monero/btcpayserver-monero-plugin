@@ -1,13 +1,13 @@
 @using BTCPayServer.Plugins.Monero.Services
 @using BTCPayServer.Plugins.Monero.Utils
-@inject IMoneroRpcProvider MoneroRpcProvider
+@inject IMoneroSummaryProvider MoneroSummaryProvider
 @inject SignInManager<ApplicationUser> SignInManager;
 
-@if (SignInManager.IsSignedIn(User) && User.IsInRole(Roles.ServerAdmin) && MoneroRpcProvider.Summaries.Any())
+@if (SignInManager.IsSignedIn(User) && User.IsInRole(Roles.ServerAdmin) && MoneroSummaryProvider.Summaries.Any())
 {
     var backend = MoneroBackendResolver.Resolve();
 
-    @foreach (var summary in MoneroRpcProvider.Summaries)
+    @foreach (var summary in MoneroSummaryProvider.Summaries)
     {
         @if (summary.Value != null)
         {

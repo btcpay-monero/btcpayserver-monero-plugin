@@ -294,4 +294,39 @@ public static class IntegrationTestUtils
 
         Logger.LogInformation("Inserted XMR wallet record for store {StoreId}", storeId);
     }
+
+    public static async Task<(int First, int Second)> CreateTestXmrWalletAccountLabelsViaRpc(
+        string firstLabel,
+        string secondLabel)
+    {
+        static async Task<int> CreateAccountAsync(string label)
+        {
+            var requestPayload = new
+            {
+                id = "0",
+                jsonrpc = "2.0",
+                method = "create_account",
+                @params = new { label }
+            };
+
+            var json = JsonSerializer.Serialize(requestPayload);
+            using var content = new StringContent(json, Encoding.UTF8, "application/json");
+
+            var response = await MoneroRpcClient.PostAsync("/json_rpc", content);
+            response.EnsureSuccessStatusCode();
+
+            var responseJson = await response.Content.ReadAsStringAsync();
+            using var document = JsonDocument.Parse(responseJson);
+
+            return document.RootElement
+                .GetProperty("result")
+                .GetProperty("account_index")
+                .GetInt32();
+        }
+
+        var first = await CreateAccountAsync(firstLabel);
+        var second = await CreateAccountAsync(secondLabel);
+
+        return (first, second);
+    }
 }

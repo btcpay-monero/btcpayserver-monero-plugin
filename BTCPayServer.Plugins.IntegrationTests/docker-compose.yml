@@ -14,6 +14,7 @@ services:
       BTCPAY_XMR_WALLET_DAEMON_URI: http://xmr_wallet:18082
       BTCPAY_XMR_LWS_URI: http://lws:8443
       BTCPAY_XMR_LWS_ADMIN_URI: http://lws:8444/
+      BTCPAY_XMR_LWS_ADMIN_KEY: "admin_auth_key"
       BTCPAY_XMR_LWS_ZMQ_URI: tcp://lws:5556
       BTCPAY_XMR_CASHCOW_WALLET_DAEMON_URI: http://xmr_cashcow_wallet:18092
       BTCPAY_XMR_WALLET_DAEMON_WALLETDIR: /wallet
@@ -146,7 +147,6 @@ services:
       "--confirm-external-bind",
       "--max-subaddresses=10000",
       "--auto-accept-creation",
-      "--disable-admin-auth",
       "--regtest"
     ]
     volumes:

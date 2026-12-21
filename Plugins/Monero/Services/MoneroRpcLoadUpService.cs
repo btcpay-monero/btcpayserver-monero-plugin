@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -8,6 +9,8 @@ using BTCPayServer.Plugins.Monero.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+
+using Monero.Wallet.Rpc;
 
 namespace BTCPayServer.Plugins.Monero.Services;
 
@@ -53,6 +56,7 @@ public class MoneroRpcLoadUpService(
                 logger.LogInformation("Wallet successfully loaded");
 
                 await RecordPrimaryAddressAndViewKeyAsync(cancellationToken);
+                await RecordAccountLabelsAsync(cancellationToken);
             }
             else
             {
@@ -69,6 +73,62 @@ public class MoneroRpcLoadUpService(
     public Task StopAsync(CancellationToken cancellationToken)
     {
         return Task.CompletedTask;
+    }
+
+    private async Task RecordAccountLabelsAsync(CancellationToken ct)
+    {
+        try
+        {
+            var response = await moneroRpcProvider.WalletRpcClients[CryptoCode]
+                .SendCommandAsync<GetAccountsRequest, GetAccountsResponse>(
+                    "get_accounts",
+                    new GetAccountsRequest(), ct);
+
+            var labels = response?.Accounts
+                .Where(x => x.AccountIndex.HasValue)
+                .Select(x => new MoneroAccountLabel
+                {
+                    StoreId = MoneroStoreWallet.DefaultKey,
+                    AccountIndex = x.AccountIndex.Value,
+                    Label = x.Label
+                })
+                .ToList();
+
+            if (labels is not { Count: > 0 })
+            {
+                logger.LogInformation(
+                    "No {CryptoCode} account labels returned by wallet RPC; skipping migration",
+                    CryptoCode);
+                return;
+            }
+
+            await using var db = await moneroDbFactory.CreateDbContextAsync(ct);
+
+            var strategy = db.Database.CreateExecutionStrategy();
+
+            await strategy.ExecuteAsync(async () =>
+            {
+                await using var transaction = await db.Database.BeginTransactionAsync(ct);
+
+                await db.Set<MoneroAccountLabel>()
+                    .Where(x => x.StoreId == MoneroStoreWallet.DefaultKey)
+                    .ExecuteDeleteAsync(ct);
+
+                db.Set<MoneroAccountLabel>().AddRange(labels);
+
+                await db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
+            });
+
+            logger.LogInformation(
+                "Migrated {Count} XMR account labels: {Labels}",
+                labels.Count,
+                string.Join(", ", labels.Select(x => $"{x.AccountIndex}='{x.Label}'")));
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Failed to migrate {CryptoCode} account labels", CryptoCode);
+        }
     }
 
     private async Task RecordPrimaryAddressAndViewKeyAsync(CancellationToken ct)
