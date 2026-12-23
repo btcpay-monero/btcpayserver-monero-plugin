@@ -42,7 +42,6 @@ public class MoneroRpcLoadUpService(
                 }
 
                 await moneroRpcProvider.OpenWallet(CryptoCode, "wallet", password);
-                await moneroRpcProvider.UpdateSummary(CryptoCode);
 
                 if (passwordFileExists)
                 {
@@ -54,19 +53,29 @@ public class MoneroRpcLoadUpService(
                 }
 
                 logger.LogInformation("Wallet successfully loaded");
-
-                await RecordPrimaryAddressAndViewKeyAsync(cancellationToken);
-                await RecordAccountLabelsAsync(cancellationToken);
             }
             else
             {
                 logger.LogInformation("No wallet directory configured, skipping wallet migration");
             }
+
+            await moneroRpcProvider.UpdateSummary(CryptoCode);
+
+            if (!moneroRpcProvider.Summaries.TryGetValue(CryptoCode, out var summary) || !summary.WalletAvailable)
+            {
+                logger.LogInformation(
+                    "No active {CryptoCode} wallet available; skipping wallet persistence and account label migration",
+                    CryptoCode);
+
+                return;
+            }
+
+            await RecordPrimaryAddressAndViewKeyAsync(cancellationToken);
+            await RecordAccountLabelsAsync(cancellationToken);
         }
         catch (Exception ex)
         {
-            logger.LogError("Failed to load {CryptoCode} wallet. Error Message: {ErrorMessage}", CryptoCode,
-                ex.Message);
+            logger.LogError(ex, "Failed to load {CryptoCode} wallet", CryptoCode);
         }
     }
 
@@ -137,7 +146,9 @@ public class MoneroRpcLoadUpService(
         {
             var address = await moneroRpcProvider.GetPrimaryAddress(CryptoCode);
             var viewKey = await moneroRpcProvider.GetPrivateViewKey(CryptoCode);
+
             await moneroDbFactory.SaveDefaultWalletAsync(address, viewKey, ct);
+
             logger.LogInformation("Recorded {CryptoCode} primary address and view key", CryptoCode);
         }
         catch (Exception ex)

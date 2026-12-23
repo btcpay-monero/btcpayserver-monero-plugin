@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -137,6 +138,7 @@ public class MoneroPlugin : BaseBTCPayServerPlugin
     {
         var configuration = serviceProvider.GetService<IConfiguration>();
         var btcPayNetworkProvider = serviceProvider.GetService<BTCPayNetworkProvider>();
+        var logger = serviceProvider.GetRequiredService<ILogger<MoneroPlugin>>();
         var result = new MoneroLikeConfiguration();
 
         var supportedNetworks = btcPayNetworkProvider.GetAll()
@@ -171,6 +173,9 @@ public class MoneroPlugin : BaseBTCPayServerPlugin
             var lwsAdminKey =
                 configuration.GetOrDefault<string>(
                     $"{moneroLikeSpecificBtcPayNetwork.CryptoCode}_lws_admin_key", null);
+            var lwsAdminKeyFile =
+                configuration.GetOrDefault<string>(
+                    $"{moneroLikeSpecificBtcPayNetwork.CryptoCode}_lws_admin_key_file", null);
             var lwsUsername =
                 configuration.GetOrDefault<string>(
                     $"{moneroLikeSpecificBtcPayNetwork.CryptoCode}_lws_username", null);
@@ -179,11 +184,25 @@ public class MoneroPlugin : BaseBTCPayServerPlugin
                     $"{moneroLikeSpecificBtcPayNetwork.CryptoCode}_lws_password", null);
 
             var isLwsBackend = backend == MoneroBackend.LwsServer;
+            if (isLwsBackend && string.IsNullOrEmpty(lwsAdminKey) && File.Exists(lwsAdminKeyFile))
+            {
+                try
+                {
+                    lwsAdminKey = File.ReadAllText(lwsAdminKeyFile).Trim();
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    logger.LogWarning(ex, "BTCPAY_{CryptoCode}_LWS_ADMIN_KEY_FILE could not be read",
+                            moneroLikeSpecificBtcPayNetwork.CryptoCode.ToUpperInvariant());
+                    lwsAdminKey = null;
+                }
+            }
+
             if (isLwsBackend
                     ? lwsUri is null || lwsZmqUri is null || lwsAdminUri is null || lwsAdminKey is null
                     : daemonUri is null || walletDaemonUri is null)
             {
-                var logger = serviceProvider.GetRequiredService<ILogger<MoneroPlugin>>();
+
                 var cryptoCode = moneroLikeSpecificBtcPayNetwork.CryptoCode.ToUpperInvariant();
 
                 if (isLwsBackend)
@@ -205,7 +224,9 @@ public class MoneroPlugin : BaseBTCPayServerPlugin
 
                     if (lwsAdminKey is null)
                     {
-                        logger.LogWarning("BTCPAY_{CryptoCode}_LWS_ADMIN_KEY is not configured", cryptoCode);
+                        logger.LogWarning(
+                            "Neither BTCPAY_{CryptoCode}_LWS_ADMIN_KEY nor a readable BTCPAY_{CryptoCode}_LWS_ADMIN_KEY_FILE is configured",
+                            cryptoCode, cryptoCode);
                     }
 
                     if (lwsUsername is null)
