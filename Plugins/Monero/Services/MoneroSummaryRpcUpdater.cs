@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging;
 
 namespace BTCPayServer.Plugins.Monero.Services;
 
-public class MoneroLikeSummaryUpdaterHostedService : IHostedService
+public class MoneroSummaryRpcUpdater : IHostedService
 {
     private readonly IMoneroRpcProvider _MoneroRpcProvider;
     private readonly MoneroLikeConfiguration _moneroLikeConfiguration;
@@ -18,7 +18,7 @@ public class MoneroLikeSummaryUpdaterHostedService : IHostedService
     public Logs Logs { get; }
 
     private CancellationTokenSource _Cts;
-    public MoneroLikeSummaryUpdaterHostedService(IMoneroRpcProvider moneroRpcProvider, MoneroLikeConfiguration moneroLikeConfiguration, Logs logs)
+    public MoneroSummaryRpcUpdater(IMoneroRpcProvider moneroRpcProvider, MoneroLikeConfiguration moneroLikeConfiguration, Logs logs)
     {
         _MoneroRpcProvider = moneroRpcProvider;
         _moneroLikeConfiguration = moneroLikeConfiguration;

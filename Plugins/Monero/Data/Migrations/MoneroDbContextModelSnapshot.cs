@@ -17,10 +17,28 @@ namespace BTCPayServer.Plugins.Monero.Data.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("MoneroPlugin")
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+            modelBuilder.Entity("BTCPayServer.Plugins.Monero.Data.MoneroAccountLabel", b =>
+                {
+                    b.Property<string>("StoreId")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<long>("AccountIndex")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Label")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("StoreId", "AccountIndex");
+
+                    b.ToTable("AccountLabels", "MoneroPlugin");
+                });
 
             modelBuilder.Entity("BTCPayServer.Plugins.Monero.Data.MoneroStoreWallet", b =>
                 {
@@ -41,6 +59,32 @@ namespace BTCPayServer.Plugins.Monero.Data.Migrations
                     b.HasKey("StoreId");
 
                     b.ToTable("StoreWallets", "MoneroPlugin");
+                });
+
+            modelBuilder.Entity("BTCPayServer.Plugins.Monero.Data.MoneroSubaddressCounter", b =>
+                {
+                    b.Property<string>("StoreId")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<int>("Major")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("LastMinor")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("StoreId", "Major");
+
+                    b.ToTable("MoneroSubaddressCounter", "MoneroPlugin");
+                });
+
+            modelBuilder.Entity("BTCPayServer.Plugins.Monero.Data.MoneroAccountLabel", b =>
+                {
+                    b.HasOne("BTCPayServer.Plugins.Monero.Data.MoneroStoreWallet", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 #pragma warning restore 612, 618
         }

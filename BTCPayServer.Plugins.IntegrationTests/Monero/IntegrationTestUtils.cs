@@ -274,4 +274,59 @@ public static class IntegrationTestUtils
 
         await CopyViewWalletPasswordFileToMoneroRpcDirAsync(viewWalletPasswordFile);
     }
+
+    public static async Task CreateDbRecordWithXmrWallet(string storeId, string address, string viewKey)
+    {
+        var connectionString = RunsInContainer
+            ? "Host=postgres;Port=5432;Username=postgres;Database=btcpayserver"
+            : "Host=localhost;Port=39372;Username=postgres;Database=btcpayserver";
+
+        await using var conn = new NpgsqlConnection(connectionString);
+        await conn.OpenAsync();
+
+        await new NpgsqlCommand($"""
+                                 INSERT INTO "MoneroPlugin"."StoreWallets" ("StoreId", "PrimaryAddress", "PrivateViewKey")
+                                 VALUES ('{storeId}', '{address}', '{viewKey}')
+                                 ON CONFLICT ("StoreId") DO UPDATE
+                                     SET "PrimaryAddress" = EXCLUDED."PrimaryAddress",
+                                         "PrivateViewKey" = EXCLUDED."PrivateViewKey";
+                                 """, conn).ExecuteNonQueryAsync();
+
+        Logger.LogInformation("Inserted XMR wallet record for store {StoreId}", storeId);
+    }
+
+    public static async Task<(int First, int Second)> CreateTestXmrWalletAccountLabelsViaRpc(
+        string firstLabel,
+        string secondLabel)
+    {
+        static async Task<int> CreateAccountAsync(string label)
+        {
+            var requestPayload = new
+            {
+                id = "0",
+                jsonrpc = "2.0",
+                method = "create_account",
+                @params = new { label }
+            };
+
+            var json = JsonSerializer.Serialize(requestPayload);
+            using var content = new StringContent(json, Encoding.UTF8, "application/json");
+
+            var response = await MoneroRpcClient.PostAsync("/json_rpc", content);
+            response.EnsureSuccessStatusCode();
+
+            var responseJson = await response.Content.ReadAsStringAsync();
+            using var document = JsonDocument.Parse(responseJson);
+
+            return document.RootElement
+                .GetProperty("result")
+                .GetProperty("account_index")
+                .GetInt32();
+        }
+
+        var first = await CreateAccountAsync(firstLabel);
+        var second = await CreateAccountAsync(secondLabel);
+
+        return (first, second);
+    }
 }
