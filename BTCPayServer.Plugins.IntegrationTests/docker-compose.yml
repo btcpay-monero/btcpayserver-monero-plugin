@@ -14,7 +14,7 @@ services:
       BTCPAY_XMR_WALLET_DAEMON_URI: http://xmr_wallet:18082
       BTCPAY_XMR_LWS_URI: http://lws:8443
       BTCPAY_XMR_LWS_ADMIN_URI: http://lws:8444/
-      BTCPAY_XMR_LWS_ADMIN_KEY: "admin_auth_key"
+      BTCPAY_XMR_LWS_ADMIN_KEY_FILE: /auth/admin.key
       BTCPAY_XMR_LWS_ZMQ_URI: tcp://lws:5556
       BTCPAY_XMR_CASHCOW_WALLET_DAEMON_URI: http://xmr_cashcow_wallet:18092
       BTCPAY_XMR_WALLET_DAEMON_WALLETDIR: /wallet
@@ -29,11 +29,14 @@ services:
         condition: service_healthy
       lws:
         condition: service_started
+      lws-init:
+        condition: service_completed_successfully
     extra_hosts:
       - "tests:127.0.0.1"
     volumes:
       - ../TestResults:/TestResults
       - xmr_wallet:/wallet
+      - xmr_lws_admin:/auth:ro
 
   # The dev container is not used, it is just handy to run `docker-compose up dev` to start all services
   dev:
@@ -44,6 +47,7 @@ services:
       - postgres
       - xmr_wallet
       - lws
+      - lws-init
       - xmr_cashcow_wallet
 
   node_1:
@@ -151,12 +155,41 @@ services:
     ]
     volumes:
       - xmr_lws_data:/home/monero-lws/.bitmonero/light_wallet_server
+    healthcheck:
+      test: [ "CMD", "bash", "-c", "</dev/tcp/127.0.0.1/8444" ]
+      interval: 2s
+      timeout: 3s
+      retries: 30
     ports:
       - "8443:8443"
       - "8444:8444"
       - "5556:5556"
     depends_on:
       - node_2
+
+  lws-init:
+    container_name: lws-init
+    image: vtnerd/monero-lws:v1.0.6
+    entrypoint: [ "/bin/sh", "-c" ]
+    command:
+      - |
+        set -eu
+        umask 077
+        dir=/home/monero-lws/.bitmonero
+        if [ ! -s "$$dir/admin.key" ]; then
+          result="$$(monero-lws-admin create_admin)"
+          key="$$(printf '%s' "$$result" | sed -n 's/.*"key":"\([^"]*\)".*/\1/p')"
+          test -n "$$key"
+          printf '%s' "$$key" > "$$dir/admin.key.tmp"
+          mv "$$dir/admin.key.tmp" "$$dir/admin.key"
+        fi
+    volumes:
+      - xmr_lws_admin:/home/monero-lws/.bitmonero
+      - xmr_lws_data:/home/monero-lws/.bitmonero/light_wallet_server
+    depends_on:
+      lws:
+        condition: service_healthy
+    restart: "no"
 
   xmr_cashcow_wallet:
     image: btcpayserver/monero:0.18.5.5
@@ -202,4 +235,5 @@ volumes:
   xmr_node_2_data:
   xmr_wallet:
   xmr_lws_data:
+  xmr_lws_admin:
   xmr_cashcow_wallet:

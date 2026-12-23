@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 using BTCPayServer.Tests;
 
 using Microsoft.Playwright;
@@ -18,7 +20,6 @@ public abstract class MoneroIntegrationTestBase : UnitTestBase, IAsyncLifetime
         SetDefaultEnv("BTCPAY_XMR_WALLET_DAEMON_URI", "http://127.0.0.1:18082");
         SetDefaultEnv("BTCPAY_XMR_LWS_URI", "http://127.0.0.1:8443");
         SetDefaultEnv("BTCPAY_XMR_LWS_ADMIN_URI", "http://127.0.0.1:8444");
-        SetDefaultEnv("BTCPAY_XMR_LWS_ADMIN_KEY", "admin_auth_key");
         SetDefaultEnv("BTCPAY_XMR_LWS_ZMQ_URI", "tcp://127.0.0.1:5556");
         SetDefaultEnv("BTCPAY_XMR_WALLET_DAEMON_WALLETDIR", "/wallet");
         SetDefaultEnv("BTCPAY_NODEFAULTCHAIN", "true");
@@ -32,12 +33,15 @@ public abstract class MoneroIntegrationTestBase : UnitTestBase, IAsyncLifetime
 
     public static MoneroDaemonRpc GetDaemonRpc()
     {
-        return new MoneroDaemonRpc(new MoneroRpcConnection(new Uri(Environment.GetEnvironmentVariable("BTCPAY_XMR_DAEMON_URI") ?? "http://127.0.0.1:18081"), "", ""));
+        return new MoneroDaemonRpc(new MoneroRpcConnection(
+            new Uri(Environment.GetEnvironmentVariable("BTCPAY_XMR_DAEMON_URI") ?? "http://127.0.0.1:18081"), "", ""));
     }
 
     public static MoneroWalletRpc GetCashCowWalletRpc()
     {
-        return new MoneroWalletRpc(new MoneroRpcConnection(new Uri(Environment.GetEnvironmentVariable("BTCPAY_XMR_CASHCOW_WALLET_DAEMON_URI") ?? "http://127.0.0.1:18092"), "", ""));
+        return new MoneroWalletRpc(new MoneroRpcConnection(
+            new Uri(Environment.GetEnvironmentVariable("BTCPAY_XMR_CASHCOW_WALLET_DAEMON_URI") ??
+                    "http://127.0.0.1:18092"), "", ""));
     }
 
     private static void SetDefaultEnv(string key, string defaultValue)
@@ -66,7 +70,8 @@ public abstract class MoneroIntegrationTestBase : UnitTestBase, IAsyncLifetime
         {
             try
             {
-                await Assertions.Expect(badge).ToContainTextAsync(text, new LocatorAssertionsToContainTextOptions { Timeout = 2_000 });
+                await Assertions.Expect(badge)
+                    .ToContainTextAsync(text, new LocatorAssertionsToContainTextOptions { Timeout = 2_000 });
                 return;
             }
             catch (Exception) when (DateTime.UtcNow < deadline)
@@ -90,5 +95,35 @@ public abstract class MoneroLwsIntegrationTestBase : MoneroIntegrationTestBase
     protected MoneroLwsIntegrationTestBase(ITestOutputHelper helper) : base(helper)
     {
         Environment.SetEnvironmentVariable("BTCPAY_XMR_BACKEND", "monero-lws-server");
+        LoadAdminKey();
+    }
+
+    private static void LoadAdminKey()
+    {
+        // Set in the compose `tests` service; host runs otherwise continue below
+        if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BTCPAY_XMR_LWS_ADMIN_KEY")) ||
+            !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BTCPAY_XMR_LWS_ADMIN_KEY_FILE")))
+        {
+            return;
+        }
+
+        var path = Path.GetTempFileName();
+        try
+        {
+            using var docker = Process.Start("docker",
+                ["cp", "lws-init:/home/monero-lws/.bitmonero/admin.key", path]);
+            docker.WaitForExit();
+            if (docker.ExitCode != 0)
+            {
+                throw new InvalidOperationException(
+                    "Could not read the LWS admin key. Run `docker compose up dev` first.");
+            }
+
+            Environment.SetEnvironmentVariable("BTCPAY_XMR_LWS_ADMIN_KEY", File.ReadAllText(path).Trim());
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 }

@@ -61,6 +61,13 @@ public class WalletRpcStoreBackend : IMoneroStoreBackend
 
     public async Task<long> CreateAccount(string cryptoCode, string label)
     {
+        if (string.IsNullOrWhiteSpace(label) || label.Length > MoneroAccountLabel.MaxLabelLength)
+        {
+            throw new ArgumentException(
+                "Account label must be non-empty and cannot exceed 200 characters.",
+                nameof(label));
+        }
+
         var account = await _rpc.WalletRpcClients[cryptoCode]
             .SendCommandAsync<CreateAccountRequest, CreateAccountResponse>(
                 "create_account",

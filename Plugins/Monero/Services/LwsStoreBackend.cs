@@ -56,6 +56,13 @@ public class LwsStoreBackend : IMoneroStoreBackend
 
     public async Task<long> CreateAccount(string cryptoCode, string label)
     {
+        if (string.IsNullOrWhiteSpace(label) || label.Length > MoneroAccountLabel.MaxLabelLength)
+        {
+            throw new ArgumentException(
+                "Account label must be non-empty and cannot exceed 200 characters.",
+                nameof(label));
+        }
+
         await using var db = await _dbContextFactory.CreateDbContextAsync();
         var wallet = await db.StoreWallets.FirstOrDefaultAsync()
                      ?? throw new InvalidOperationException("No wallet configured.");
