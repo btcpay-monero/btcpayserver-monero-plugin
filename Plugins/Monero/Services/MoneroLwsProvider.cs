@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
@@ -30,6 +31,7 @@ public interface IMoneroLwsProvider : IMoneroSummaryProvider
     Task UpsertSubaddress(string address, string viewKey, uint major, uint minorFrom, uint minorTo);
     Task<MoneroLwsGetAddressTxsResponse> GetAddressTxs(string address, string viewKey);
     Task<MoneroLwsGetSubaddrsResponse> GetSubaddrs(string address, string viewKey);
+    Task EnsurePaymentWebhook(string primaryAddress, CancellationToken ct);
 }
 
 public class MoneroLwsProvider : IMoneroLwsProvider
@@ -125,11 +127,13 @@ public class MoneroLwsProvider : IMoneroLwsProvider
 
     private async Task<JsonDocument> PostAdmin(string method, object parameters, CancellationToken ct)
     {
-        var body = new Dictionary<string, object> { ["params"] = parameters };
-        if (!string.IsNullOrEmpty(_item.LwsAdminKey))
+        var body = new Dictionary<string, object>
         {
-            body["auth"] = _item.LwsAdminKey;
-        }
+            ["params"] = parameters,
+            ["auth"] = !string.IsNullOrEmpty(_item.LwsAdminKey)
+                ? _item.LwsAdminKey
+                : (await File.ReadAllTextAsync(_item.LwsAdminKeyFile, ct)).Trim()
+        };
 
         var http = _httpClientFactory.CreateClient("XMR-lws-admin");
         using var resp = await http.PostAsJsonAsync(new Uri(_item.LwsAdminUri, method), body, ct);

@@ -24,6 +24,7 @@ public class MoneroLikeConfigurationItem
     public Uri LwsZmqUri { get; set; }
     public Uri LwsAdminUri { get; set; }
     public string LwsAdminKey { get; set; }
+    public string LwsAdminKeyFile { get; set; }
     public string LwsUsername { get; set; }
     public string LwsPassword { get; set; }
 }

@@ -21,6 +21,7 @@ public class MoneroSummaryLwsUpdater : IHostedService
     public Logs Logs { get; }
 
     private CancellationTokenSource _Cts;
+    private string _registeredAddress;
 
     public MoneroSummaryLwsUpdater(IMoneroLwsProvider moneroLwsProvider,
         MoneroLikeConfiguration moneroLikeConfiguration,
@@ -57,6 +58,13 @@ public class MoneroSummaryLwsUpdater : IHostedService
                     var wallet = await db.StoreWallets.FindAsync([MoneroStoreWallet.DefaultKey], cancellation);
 
                     await _MoneroLwsProvider.UpdateSummary(cryptoCode, wallet?.PrimaryAddress, wallet?.PrivateViewKey);
+
+                    if (wallet is not null && wallet.PrimaryAddress != _registeredAddress)
+                    {
+                        await _MoneroLwsProvider.Login(wallet.PrimaryAddress, wallet.PrivateViewKey);
+                        await _MoneroLwsProvider.EnsurePaymentWebhook(wallet.PrimaryAddress, cancellation);
+                        _registeredAddress = wallet.PrimaryAddress;
+                    }
 
                     var delay = _MoneroLwsProvider.IsAvailable(cryptoCode)
                         ? TimeSpan.FromMinutes(1)
