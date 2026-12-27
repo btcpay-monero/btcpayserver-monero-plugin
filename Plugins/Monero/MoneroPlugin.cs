@@ -1,6 +1,5 @@
 using System;
 using System.Globalization;
-using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -184,22 +183,10 @@ public class MoneroPlugin : BaseBTCPayServerPlugin
                     $"{moneroLikeSpecificBtcPayNetwork.CryptoCode}_lws_password", null);
 
             var isLwsBackend = backend == MoneroBackend.LwsServer;
-            if (isLwsBackend && string.IsNullOrEmpty(lwsAdminKey) && File.Exists(lwsAdminKeyFile))
-            {
-                try
-                {
-                    lwsAdminKey = File.ReadAllText(lwsAdminKeyFile).Trim();
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    logger.LogWarning(ex, "BTCPAY_{CryptoCode}_LWS_ADMIN_KEY_FILE could not be read",
-                            moneroLikeSpecificBtcPayNetwork.CryptoCode.ToUpperInvariant());
-                    lwsAdminKey = null;
-                }
-            }
+            var hasAdminKey = !string.IsNullOrEmpty(lwsAdminKey) || !string.IsNullOrEmpty(lwsAdminKeyFile);
 
             if (isLwsBackend
-                    ? lwsUri is null || lwsZmqUri is null || lwsAdminUri is null || lwsAdminKey is null
+                    ? lwsUri is null || lwsZmqUri is null || lwsAdminUri is null || !hasAdminKey
                     : daemonUri is null || walletDaemonUri is null)
             {
 
@@ -222,10 +209,10 @@ public class MoneroPlugin : BaseBTCPayServerPlugin
                         logger.LogWarning("BTCPAY_{CryptoCode}_LWS_ADMIN_URI is not configured", cryptoCode);
                     }
 
-                    if (lwsAdminKey is null)
+                    if (!hasAdminKey)
                     {
                         logger.LogWarning(
-                            "Neither BTCPAY_{CryptoCode}_LWS_ADMIN_KEY nor a readable BTCPAY_{CryptoCode}_LWS_ADMIN_KEY_FILE is configured",
+                            "Neither BTCPAY_{CryptoCode}_LWS_ADMIN_KEY nor BTCPAY_{CryptoCode}_LWS_ADMIN_KEY_FILE is configured",
                             cryptoCode, cryptoCode);
                     }
 
@@ -268,6 +255,7 @@ public class MoneroPlugin : BaseBTCPayServerPlugin
                         LwsZmqUri = lwsZmqUri,
                         LwsAdminUri = lwsAdminUri,
                         LwsAdminKey = lwsAdminKey,
+                        LwsAdminKeyFile = lwsAdminKeyFile,
                         LwsUsername = lwsUsername,
                         LwsPassword = lwsPassword
                     });
