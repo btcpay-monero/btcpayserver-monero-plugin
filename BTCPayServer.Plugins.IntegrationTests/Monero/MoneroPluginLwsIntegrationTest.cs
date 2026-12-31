@@ -22,7 +22,7 @@ public class MoneroPluginLwsIntegrationTest(ITestOutputHelper helper) : MoneroLw
 {
     private const string XmrNavLink = "a.nav-link[href*='monerolike/XMR']";
 
-    [Fact]
+    [Fact(Timeout = 300_000)]
     public async Task ShouldSettleInvoiceAfterPartialThenFullPayment()
     {
         await using var s = CreatePlaywrightTester();
@@ -94,6 +94,52 @@ public class MoneroPluginLwsIntegrationTest(ITestOutputHelper helper) : MoneroLw
         Assert.Equal(3, destinations.Count);
         Assert.Equal(originalAddress, destinations[0]);
         Assert.Equal(originalAddress, destinations[1]);
+    }
+
+    [Fact(Timeout = 300_000)]
+    public async Task ShouldSettlePartiallyPaidInvoiceAfterSwitchingToLws()
+    {
+        // start with RPC
+        Environment.SetEnvironmentVariable("BTCPAY_XMR_BACKEND", "monero-wallet-rpc");
+
+        await using var s = CreatePlaywrightTester();
+        s.Server.PayTester.BindAllInterfaces = true;
+        await s.StartAsync();
+
+        var invoiceId = await SetupStoreWithXmrAndCreateInvoice(s, amount: "4.20",
+            "46XrbnmU2KoKLavQrwNssD5VuGEXyNF6a9YuD3MFPuvMMRvg1HwrE6JTsS6aP429arUaGQAtFLoL88uNm8XYSGRE5MKF3xr",
+            "7be43aa7a8bd1ec2f00569153f7e71e5360219d7bf0f16a5c38f28de0e2d3e06");
+
+        (_, string address) = await PayInvoice(s.Page, divisor: 2);
+        await MiningFixture.MineToHeightOffset(18);
+        await s.Page.GoBackAsync();
+        await AssertPartialPaymentState(s.Page, invoiceId); // wallet-rpc has recorded it
+
+        // Switch backend and restart on the same database
+        await s.Page.GotoAsync("about:blank");
+        Environment.SetEnvironmentVariable("BTCPAY_XMR_BACKEND", "monero-lws-server");
+        await s.Server.PayTester.RestartAsync();
+        s.Server.PayTester.GetService<IMoneroLwsProvider>(); // throws if still on wallet-rpc
+
+        await s.GoToUrl($"/i/{invoiceId}");
+        await s.Page.ClickAsync("#DetailsToggle");
+        var rotatedAddress = await GetInvoiceAddress(s.Page);
+
+        // Pay the invoice fully
+        await PayInvoice(s.Page);
+
+        await MiningFixture.MineToHeightOffset(17);
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+
+        await AssertFullyPaidReceipt(s.Page, "$4.20");
+
+        SetupMockRates(s); // the restart dropped the mocks
+        await s.GoToUrl($"/stores/{s.StoreId}");
+        await CreateInvoice(s, "4.20");
+        var newAddress = await GetInvoiceAddress(s.Page);
+
+        Assert.NotEqual(address, newAddress);
+        Assert.NotEqual(rotatedAddress, newAddress);
     }
 
     [Fact]
@@ -227,6 +273,29 @@ public class MoneroPluginLwsIntegrationTest(ITestOutputHelper helper) : MoneroLw
         await s.Page.ClickAsync("button[name='command'][value='set-wallet-details']");
     }
 
+    private static void SetupMockRates(PlaywrightTester s)
+    {
+        if (!s.Server.PayTester.MockRates)
+        {
+            return;
+        }
+
+        var rateProviderFactory = s.Server.PayTester.GetService<RateProviderFactory>();
+        rateProviderFactory.Providers.Clear();
+
+        var coinAverageMock = new MockRateProvider();
+        coinAverageMock.ExchangeRates.Add(new PairRate(CurrencyPair.Parse("BTC_USD"), new BidAsk(5000m)));
+        coinAverageMock.ExchangeRates.Add(new PairRate(CurrencyPair.Parse("BTC_EUR"), new BidAsk(4000m)));
+        coinAverageMock.ExchangeRates.Add(new PairRate(CurrencyPair.Parse("XMR_BTC"), new BidAsk(4500m)));
+        rateProviderFactory.Providers.Add("coingecko", coinAverageMock);
+
+        var kraken = new MockRateProvider();
+        kraken.ExchangeRates.Add(new PairRate(CurrencyPair.Parse("BTC_USD"), new BidAsk(50000m)));
+        kraken.ExchangeRates.Add(new PairRate(CurrencyPair.Parse("XMR_USD"), new BidAsk(150m)));
+        kraken.ExchangeRates.Add(new PairRate(CurrencyPair.Parse("XMR_BTC"), new BidAsk(0.003m)));
+        rateProviderFactory.Providers.Add("kraken", kraken);
+    }
+
     private static async Task<string> SetupStoreWithXmrAndCreateInvoice(
         PlaywrightTester s,
         string amount,
@@ -234,24 +303,7 @@ public class MoneroPluginLwsIntegrationTest(ITestOutputHelper helper) : MoneroLw
         string privateViewKey
     )
     {
-        if (s.Server.PayTester.MockRates)
-        {
-            var rateProviderFactory = s.Server.PayTester.GetService<RateProviderFactory>();
-            rateProviderFactory.Providers.Clear();
-
-            var coinAverageMock = new MockRateProvider();
-            coinAverageMock.ExchangeRates.Add(new PairRate(CurrencyPair.Parse("BTC_USD"), new BidAsk(5000m)));
-            coinAverageMock.ExchangeRates.Add(new PairRate(CurrencyPair.Parse("BTC_EUR"), new BidAsk(4000m)));
-            coinAverageMock.ExchangeRates.Add(new PairRate(CurrencyPair.Parse("XMR_BTC"), new BidAsk(4500m)));
-            rateProviderFactory.Providers.Add("coingecko", coinAverageMock);
-
-            var kraken = new MockRateProvider();
-            kraken.ExchangeRates.Add(new PairRate(CurrencyPair.Parse("BTC_USD"), new BidAsk(50000m)));
-            kraken.ExchangeRates.Add(new PairRate(CurrencyPair.Parse("XMR_USD"), new BidAsk(150m)));
-            kraken.ExchangeRates.Add(new PairRate(CurrencyPair.Parse("XMR_BTC"), new BidAsk(0.003m)));
-            rateProviderFactory.Providers.Add("kraken", kraken);
-        }
-
+        SetupMockRates(s);
         await s.RegisterNewUser(true);
         await s.CreateNewStore(preferredExchange: "Kraken");
         await s.Page.Locator(XmrNavLink).ClickAsync();
@@ -270,7 +322,16 @@ public class MoneroPluginLwsIntegrationTest(ITestOutputHelper helper) : MoneroLw
 
         // Enable xmr wallet
         await s.Page.Locator(XmrNavLink).ClickAsync();
-        await s.Page.CheckAsync("#Enabled");
+
+        // reload until Enabled shows up
+        var enabled = s.Page.Locator("#Enabled");
+        for (var i = 0; i < 90 && await enabled.CountAsync() == 0; i++)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
+            await s.Page.ReloadAsync();
+        }
+
+        await enabled.CheckAsync();
         await s.Page.SelectOptionAsync("#SettlementConfirmationThresholdChoice", "3");
         await s.Page.ClickAsync("#SaveButton");
 
