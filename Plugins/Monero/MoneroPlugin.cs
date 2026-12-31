@@ -86,6 +86,7 @@ public class MoneroPlugin : BaseBTCPayServerPlugin
                 services.AddSingleton<ISubaddressDeriver, MoneroSubaddressDeriver>();
                 services.AddSingleton<IMoneroLwsProvider, MoneroLwsProvider>();
                 services.AddSingleton<IMoneroStoreBackend, LwsStoreBackend>();
+                services.AddSingleton<LwsInvoiceMigration>();
                 services.AddSingleton<IMoneroSummaryProvider>(p => p.GetRequiredService<IMoneroLwsProvider>());
                 services.AddSingleton<IMoneroInvoiceBackend, LwsInvoiceBackend>();
                 services.AddHostedService<MoneroSummaryLwsUpdater>();

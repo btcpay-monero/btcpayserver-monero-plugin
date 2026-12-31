@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -32,20 +31,21 @@ public class MoneroLwsLoadUpService(
                 .AsNoTracking()
                 .SingleOrDefaultAsync(w => w.StoreId == MoneroStoreWallet.DefaultKey, ct);
 
-            if (wallet is not null)
-            {
-                await lws.Login(wallet.PrimaryAddress, wallet.PrivateViewKey);
-                await lws.UpdateSummary(CryptoCode, wallet.PrimaryAddress, wallet.PrivateViewKey);
-            }
-            else
+            if (wallet is null)
             {
                 logger.LogInformation("No default {CryptoCode} wallet stored, skipping LWS login.", CryptoCode);
+                return;
             }
 
+            await lws.Login(wallet.PrimaryAddress, wallet.PrivateViewKey);
+            var summary = await lws.UpdateSummary(CryptoCode, wallet.PrimaryAddress, wallet.PrivateViewKey);
+
+            var migration = scope.ServiceProvider.GetRequiredService<LwsInvoiceMigration>();
+            await migration.Run(wallet, summary?.CurrentHeight ?? 0, ct);
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Failed to reach LWS for {CryptoCode}.", CryptoCode);
+            logger.LogError(ex, "Failed to load {CryptoCode} wallet into LWS.", CryptoCode);
         }
     }
 

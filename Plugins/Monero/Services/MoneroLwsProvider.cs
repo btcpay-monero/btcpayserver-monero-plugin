@@ -32,6 +32,7 @@ public interface IMoneroLwsProvider : IMoneroSummaryProvider
     Task<MoneroLwsGetAddressTxsResponse> GetAddressTxs(string address, string viewKey);
     Task<MoneroLwsGetSubaddrsResponse> GetSubaddrs(string address, string viewKey);
     Task EnsurePaymentWebhook(string primaryAddress, CancellationToken ct);
+    Task Rescan(string walletPrimaryAddress, long height, CancellationToken ct);
 }
 
 public class MoneroLwsProvider : IMoneroLwsProvider
@@ -123,6 +124,23 @@ public class MoneroLwsProvider : IMoneroLwsProvider
         }, ct);
         _logger.LogInformation("Registered LWS payment webhook for {Address}",
             LogSanitizer.Sanitize(primaryAddress));
+    }
+
+    public async Task Rescan(string walletPrimaryAddress, long height, CancellationToken ct)
+    {
+        if (_item.LwsAdminUri is null)
+        {
+            throw new InvalidOperationException("LWS admin URI is not configured, cannot rescan");
+        }
+
+        using var response = await PostAdmin("rescan", new
+        {
+            height,
+            addresses = new[] { walletPrimaryAddress }
+        }, ct);
+
+        _logger.LogInformation("Requested LWS rescan of {Address} from height {Height}",
+            LogSanitizer.Sanitize(walletPrimaryAddress), height);
     }
 
     private async Task<JsonDocument> PostAdmin(string method, object parameters, CancellationToken ct)
